@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# placeholder screenshots for local prototyping; third-party work, do not commit
+/public/mock/

@@ -13,7 +13,6 @@ export default async function BriefPage({ params }: { params: Promise<{ brief: s
   const brief = getBrief(id);
   if (!brief) notFound();
   const ranked = skillsForBrief(brief.id);
-  const cols = brief.kind === "mobile" ? "grid-cols-3 md:grid-cols-5 lg:grid-cols-7" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3";
 
   return (
     <main className="max-w-[1200px] mx-auto px-6 pt-8 pb-20 flex flex-col gap-8">
@@ -33,8 +32,8 @@ export default async function BriefPage({ params }: { params: Promise<{ brief: s
 
       <header className="grid grid-cols-1 lg:grid-cols-[7fr_5fr] gap-10 items-end">
         <div className="flex flex-col gap-3">
-          <div className="text-[13px] text-accent font-semibold">Brief {brief.number}</div>
-          <h1 className="text-[36px] leading-[1.05] tracking-tight font-bold">
+          <div className="label text-accent">Brief {brief.number}</div>
+          <h1 className="font-display text-[44px] leading-[1.05] tracking-tight">
             {brief.title}, {ranked.length} ways
           </h1>
           <p className="text-ink-2 text-[15px] leading-relaxed max-w-[560px]">
@@ -51,7 +50,7 @@ export default async function BriefPage({ params }: { params: Promise<{ brief: s
         </div>
       </header>
 
-      <div className={`grid ${cols} gap-x-4 gap-y-6`}>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-6">
         <SkillCard brief={brief} />
         {ranked.map((s) => (
           <SkillCard key={s.id} brief={brief} skill={s} />

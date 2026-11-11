@@ -1,72 +1,58 @@
-export type BriefKind = "landing" | "pricing" | "dashboard" | "mobile" | "product";
-
 export interface Brief {
   id: string;
-  kind: BriefKind;
   number: string;
   title: string;
   short: string;
   prompt: string;
-  /** Viewport the output is rendered at. */
+  /** Viewport the output is shown at. */
   width: number;
   height: number;
 }
 
+/** Every brief is a desktop web page, shown at the same 1600 × 1138 frame. */
+const W = 1600;
+const H = 1138;
+
 export const briefs: Brief[] = [
   {
-    id: "saas-landing",
-    kind: "landing",
+    id: "ai-landing",
     number: "01",
-    title: "SaaS landing page",
-    short: "Landing",
+    title: "AI product landing page",
+    short: "AI product",
     prompt:
-      "Build a landing page for Acme, a deploy tool for small teams. Hero, three features, a pricing teaser and a footer. Make it feel trustworthy.",
-    width: 1280,
-    height: 900,
+      "Build the landing page for an AI product that answers questions over a team's data. Nav, hero with one primary action, and a row of customer logos.",
+    width: W,
+    height: H,
   },
   {
-    id: "pricing",
-    kind: "pricing",
+    id: "fintech",
     number: "02",
-    title: "Pricing page",
-    short: "Pricing",
+    title: "Fintech landing page",
+    short: "Fintech",
     prompt:
-      "Build a pricing page for Acme with three tiers, a monthly/annual toggle and a short comparison table.",
-    width: 1280,
-    height: 860,
+      "Build the landing page for a money app for small businesses. Make it feel calm and trustworthy: nav, hero, one primary action, social proof.",
+    width: W,
+    height: H,
   },
   {
-    id: "dashboard",
-    kind: "dashboard",
+    id: "productivity",
     number: "03",
-    title: "Analytics dashboard",
-    short: "Dashboard",
+    title: "Productivity tool landing page",
+    short: "Productivity",
     prompt:
-      "Build an analytics dashboard for Acme: sidebar, four stat tiles, one chart and a recent-deploys table.",
-    width: 1280,
-    height: 800,
+      "Build the landing page for a planning tool that turns team goals into weekly work. Nav, hero, a demo button and customer logos.",
+    width: W,
+    height: H,
   },
   {
-    id: "mobile-onboarding",
-    kind: "mobile",
+    id: "devtools",
     number: "04",
-    title: "Mobile onboarding",
-    short: "Mobile",
+    title: "Security & dev tool landing page",
+    short: "Dev tools",
     prompt:
-      "Build the first onboarding screen of the Acme mobile app at 390px wide: a welcome, one line of value and a primary action.",
-    width: 390,
-    height: 844,
-  },
-  {
-    id: "product-page",
-    kind: "product",
-    number: "05",
-    title: "Product page",
-    short: "Product",
-    prompt:
-      "Build a product page for a wooden chair: gallery, name, price, two variants, add to cart and three reviews.",
-    width: 1280,
-    height: 820,
+      "Build the landing page for a security product for engineering teams. Nav, a hero that says what it stops, a free-trial button and logos.",
+    width: W,
+    height: H,
   },
 ];
 

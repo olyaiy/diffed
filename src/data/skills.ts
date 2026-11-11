@@ -1,4 +1,4 @@
-import type { Style } from "@/lib/render-output";
+import type { Style } from "@/lib/style";
 
 export type Category = "Layout" | "Typography" | "Theme" | "Style";
 
@@ -47,7 +47,7 @@ export const skills: Skill[] = [
     description:
       "Puts every page on a 12-column grid with a visible baseline, swaps centered heroes for left-aligned editorial blocks, and replaces rounded buttons with square ones in a single accent.",
     votes: 2140,
-    lift: { "saas-landing": 141, pricing: 120, dashboard: 96, "mobile-onboarding": 52, "product-page": 106 },
+    lift: { "ai-landing": 141, fintech: 120, productivity: 96, devtools: 106 },
     style: {
       ground: "#f4f1ea",
       surface: "#f4f1ea",
@@ -77,7 +77,7 @@ export const skills: Skill[] = [
     description:
       "Near-black ground, a single green signal color, monospace for anything that looks like output. Strong on dashboards and dev-tool landings; makes product pages look like a terminal.",
     votes: 1902,
-    lift: { "saas-landing": 118, pricing: 82, dashboard: 164, "mobile-onboarding": 33, "product-page": -57 },
+    lift: { "ai-landing": 118, fintech: 82, productivity: 164, devtools: -57 },
     style: {
       ground: "#0d0f12",
       surface: "#121419",
@@ -107,7 +107,7 @@ export const skills: Skill[] = [
     description:
       "Replaces the sans headline with a serif at display size, sets body on a measure of about 65 characters, and turns buttons into underlined links.",
     votes: 1655,
-    lift: { "saas-landing": 71, pricing: 44, dashboard: 12, "mobile-onboarding": 48, "product-page": 122 },
+    lift: { "ai-landing": 71, fintech: 44, productivity: 12, devtools: 122 },
     style: {
       ground: "#fffdf8",
       surface: "#fffdf8",
@@ -137,7 +137,7 @@ export const skills: Skill[] = [
     description:
       "Pale tinted ground, white cards, big radii and one saturated blue. The default look of a thousand startups, done carefully.",
     votes: 1311,
-    lift: { "saas-landing": 40, pricing: 31, dashboard: 22, "mobile-onboarding": 104, "product-page": 18 },
+    lift: { "ai-landing": 40, fintech: 31, productivity: 22, devtools: 18 },
     style: {
       ground: "#eef3ff",
       surface: "#ffffff",
@@ -167,7 +167,7 @@ export const skills: Skill[] = [
     description:
       "Black ground, white type, one acid accent, no radius, no shadow. Headlines go to uppercase and fill the width. Strong on landing pages, weak on dashboards.",
     votes: 1208,
-    lift: { "saas-landing": 118, pricing: 26, dashboard: -163, "mobile-onboarding": -41, "product-page": 70 },
+    lift: { "ai-landing": 118, fintech: 26, productivity: -163, devtools: 70 },
     style: {
       ground: "#111111",
       surface: "#111111",
@@ -197,7 +197,7 @@ export const skills: Skill[] = [
     description:
       "Warm off-white, one terracotta accent, generous whitespace and medium weights. Quiet rather than loud.",
     votes: 1044,
-    lift: { "saas-landing": 31, pricing: -4, dashboard: 8, "mobile-onboarding": 71, "product-page": 98 },
+    lift: { "ai-landing": 31, fintech: -4, productivity: 8, devtools: 98 },
     style: {
       ground: "#fbf7f2",
       surface: "#ffffff",
@@ -227,7 +227,7 @@ export const skills: Skill[] = [
     description:
       "Everything in monospace, uppercase labels, hairline grid. Reads like a spec sheet.",
     votes: 812,
-    lift: { "saas-landing": -38, pricing: 12, dashboard: 58, "mobile-onboarding": -22, "product-page": -10 },
+    lift: { "ai-landing": -38, fintech: 12, productivity: 58, devtools: -10 },
     style: {
       ground: "#ffffff",
       surface: "#ffffff",
@@ -257,7 +257,7 @@ export const skills: Skill[] = [
     description:
       "Near-black with raised surfaces instead of shadows, white primary button, tight tracking on display text.",
     votes: 990,
-    lift: { "saas-landing": -45, pricing: 90, dashboard: 74, "mobile-onboarding": 12, "product-page": -30 },
+    lift: { "ai-landing": -45, fintech: 90, productivity: 74, devtools: -30 },
     style: {
       ground: "#0b0c0e",
       surface: "#121316",
@@ -287,7 +287,7 @@ export const skills: Skill[] = [
     description:
       "Peach ground, chunky rounded buttons, a tilted square as the only decoration. Friendly without emoji.",
     votes: 720,
-    lift: { "saas-landing": -52, pricing: -20, dashboard: -88, "mobile-onboarding": 96, "product-page": 40 },
+    lift: { "ai-landing": -52, fintech: -20, productivity: -88, devtools: 40 },
     style: {
       ground: "#fff4e6",
       surface: "#ffffff",

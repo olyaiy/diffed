@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { briefs } from "@/data/briefs";
 import { formatLift, formatNumber, overallRating, skillsByOverall } from "@/data/skills";
-import { renderOutput } from "@/lib/render-output";
+import { outputSrc } from "@/data/outputs";
 import { OutputFrame } from "@/components/output-frame";
 
 export default function SkillsIndex() {
@@ -10,9 +10,9 @@ export default function SkillsIndex() {
   return (
     <main className="max-w-[1200px] mx-auto px-6 pt-8 pb-20 flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <h1 className="text-[36px] leading-[1.05] tracking-tight font-bold">All skills, ranked</h1>
+        <h1 className="font-display text-[44px] leading-[1.05] tracking-tight">All skills, ranked</h1>
         <p className="text-ink-2 text-[15px] max-w-[560px]">
-          Overall rating is the mean lift across the five briefs. Open a skill to see it on each one.
+          Overall rating is the mean lift across all {briefs.length} briefs. Open a skill to see it on each one.
         </p>
       </header>
       <div className="border-t border-line">
@@ -37,7 +37,7 @@ export default function SkillsIndex() {
             </div>
             <div className="text-ink-2">{s.category}</div>
             <OutputFrame
-              html={renderOutput(hero, s.style)}
+              src={outputSrc(hero.id, s.id)}
               width={hero.width}
               height={hero.height}
               title={s.name}

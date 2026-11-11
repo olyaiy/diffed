@@ -12,7 +12,7 @@ import {
   skillsByOverall,
   type Skill,
 } from "@/data/skills";
-import { renderOutput } from "@/lib/render-output";
+import { outputSrc } from "@/data/outputs";
 import { OutputFrame } from "@/components/output-frame";
 import { styleDiff } from "@/lib/style-diff";
 
@@ -48,7 +48,7 @@ export default async function SkillPage({
             </Link>{" "}
             <span className="mx-1.5">/</span> {skill.category}
           </div>
-          <h1 className="text-[40px] leading-[1.05] tracking-tight font-bold">{skill.name}</h1>
+          <h1 className="font-display text-[48px] leading-[1.05] tracking-tight">{skill.name}</h1>
           <div className="text-ink-2 text-[15px]">
             by <span className="font-medium text-ink">{skill.author}</span> · v{skill.version} · updated {skill.updated}
           </div>
@@ -83,7 +83,7 @@ export default async function SkillPage({
 
       <section className="flex flex-col gap-4">
         <div className="flex justify-between items-baseline gap-4 flex-wrap">
-          <h2 className="text-[18px] font-bold tracking-tight">On {focus.title.toLowerCase()}</h2>
+          <h2 className="font-display text-[24px] tracking-tight">On {focus.title.toLowerCase()}</h2>
           <div className="flex gap-2 flex-wrap">
             {briefs.map((b) => (
               <Link
@@ -98,14 +98,14 @@ export default async function SkillPage({
             ))}
           </div>
         </div>
-        <div className={`grid gap-4 ${focus.kind === "mobile" ? "grid-cols-[200px_200px]" : "grid-cols-1 md:grid-cols-2"}`}>
+        <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
           <div className="flex flex-col gap-2">
             <div className="text-[13px] text-ink-3">Plain run · 1,500</div>
             <OutputFrame
-              html={renderOutput(focus, baselineStyle)}
+              src={outputSrc(focus.id)}
               width={focus.width}
               height={focus.height}
-              interactive
+              eager
               title="Plain run"
               className="rounded-xl border border-line"
             />
@@ -117,17 +117,17 @@ export default async function SkillPage({
               <span className="text-accent font-semibold">{formatLift(skill.lift[focus.id] ?? 0)}</span>
             </div>
             <OutputFrame
-              html={renderOutput(focus, skill.style)}
+              src={outputSrc(focus.id, skill.id)}
               width={focus.width}
               height={focus.height}
-              interactive
+              eager
               title={skill.name}
               className="rounded-xl border border-line"
             />
           </div>
         </div>
         <div className="text-[13px] text-ink-3">
-          Both frames are live and scrollable.{" "}
+          Placeholder screenshots for now.{" "}
           <a href={`/o/${skill.id}/${focus.id}`} target="_blank" rel="noreferrer" className="text-accent font-semibold">
             Open full size ↗
           </a>
@@ -136,10 +136,13 @@ export default async function SkillPage({
 
       <section className="flex flex-col gap-4">
         <div className="flex justify-between items-baseline gap-4 flex-wrap">
-          <h2 className="text-[18px] font-bold tracking-tight">Across all five briefs</h2>
+          <h2 className="font-display text-[24px] tracking-tight">Across all {briefs.length} briefs</h2>
           <div className="text-[13px] text-ink-3">Top row is no skill, bottom row is {skill.name}.</div>
         </div>
-        <div className="grid grid-cols-[84px_repeat(5,minmax(0,1fr))] gap-3 items-center text-[13px]">
+        <div
+          className="grid gap-3 items-center text-[13px]"
+          style={{ gridTemplateColumns: `84px repeat(${briefs.length}, minmax(0, 1fr))` }}
+        >
           <div />
           {briefs.map((b) => (
             <div key={b.id} className="text-ink-3">
@@ -165,7 +168,7 @@ export default async function SkillPage({
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-12">
         <div>
-          <h2 className="text-[18px] font-bold tracking-tight mb-2">What it changes</h2>
+          <h2 className="font-display text-[24px] tracking-tight mb-2">What it changes</h2>
           <div className="text-ink-3 text-[13px] mb-1">Diffed from the style tokens of both outputs.</div>
           {diff.map((d, i) => (
             <div
@@ -187,7 +190,7 @@ export default async function SkillPage({
           ))}
         </div>
         <div>
-          <h2 className="text-[18px] font-bold tracking-tight mb-2">Lift by brief</h2>
+          <h2 className="font-display text-[24px] tracking-tight mb-2">Lift by brief</h2>
           <div className="text-ink-3 text-[13px] mb-1">Rating over the plain run on each brief.</div>
           {lifts.map(({ brief, lift }, i) => (
             <div
@@ -214,14 +217,12 @@ export default async function SkillPage({
   );
 }
 
-/** One cell of the briefs × {plain, skill} grid: every cell the same height, so the phone brief stays narrow. */
+/** One cell of the briefs × {plain, skill} grid. */
 function Cell({ brief, skill, skillId }: { brief: Brief; skill?: Skill; skillId: string }) {
-  const height = 140;
-  const width = Math.round((height * brief.width) / brief.height);
   return (
-    <Link href={`/s/${skillId}?brief=${brief.id}`} className="block" style={{ width, maxWidth: "100%" }}>
+    <Link href={`/s/${skillId}?brief=${brief.id}`} className="block">
       <OutputFrame
-        html={renderOutput(brief, skill ? skill.style : baselineStyle)}
+        src={outputSrc(brief.id, skill?.id)}
         width={brief.width}
         height={brief.height}
         title={`${brief.title} — ${skill ? skill.name : "no skill"}`}

@@ -8,7 +8,7 @@ import { OutputFrame } from "./output-frame";
 
 interface DeckItem {
   skill: Skill;
-  html: string;
+  src: string;
   rating: number;
   rank: number;
 }
@@ -16,19 +16,18 @@ interface DeckItem {
 interface Props {
   brief: Brief;
   items: DeckItem[];
-  baselineHtml: string;
+  /** Colour of the caption under the print: white on the mat, ink where it sits on paper. */
+  captionTone?: "white" | "ink";
 }
 
-const BACK = [
-  { top: 0, inset: 24, rotate: -1.5, opacity: 0.55 },
-  { top: 28, inset: 16, rotate: 1, opacity: 0.8 },
-  { top: 56, inset: 8, rotate: -0.5, opacity: 0.92 },
-];
-
-/** The hero: a stack of outputs you flick through, the plain run underneath. */
-export function HeroDeck({ brief, items, baselineHtml }: Props) {
+/**
+ * The hero: outputs laid on the mat like prints. The one in the middle is
+ * the current skill; the previous and next sit either side. Click one, or
+ * use the arrow keys, to bring it forward.
+ */
+export function HeroDeck({ brief, items, captionTone = "white" }: Props) {
+  const onPaper = captionTone === "ink";
   const [index, setIndex] = useState(0);
-  const [showPlain, setShowPlain] = useState(false);
   const n = items.length;
 
   const next = useCallback(() => setIndex((i) => (i + 1) % n), [n]);
@@ -38,105 +37,70 @@ export function HeroDeck({ brief, items, baselineHtml }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") prev();
-      if (e.key === "b" || e.key === "B") setShowPlain((v) => !v);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [next, prev]);
 
   const current = items[index];
-  // The three cards behind the front one are the next three in the stack.
-  const behind = BACK.map((pos, k) => ({ pos, item: items[(index + 3 - k) % n] }));
+  const before = items[(index - 1 + n) % n];
+  const after = items[(index + 1) % n];
 
   return (
-    <div className="relative h-[520px] select-none">
-      {behind.map(({ pos, item }) => (
-        <div
-          key={item.skill.id}
-          className="absolute rounded-xl overflow-hidden border border-line bg-white"
-          style={{
-            left: pos.inset,
-            right: pos.inset,
-            top: pos.top,
-            height: 300 + (56 - pos.top),
-            transform: `rotate(${pos.rotate}deg)`,
-            opacity: pos.opacity,
-          }}
-        >
-          <OutputFrame html={item.html} width={brief.width} height={brief.height} title={item.skill.name} />
-        </div>
-      ))}
+    <div className="select-none">
+      <div className="relative mx-auto w-full max-w-[640px]">
+        <SidePrint brief={brief} item={before} side="left" onClick={prev} />
+        <SidePrint brief={brief} item={after} side="right" onClick={next} />
 
-      <div
-        className="absolute left-0 right-0 rounded-xl overflow-hidden border border-line bg-white"
-        style={{ top: 88, height: 360, boxShadow: "0 16px 40px rgba(0,0,0,0.12)" }}
-      >
-        <OutputFrame
-          html={showPlain ? baselineHtml : current.html}
-          width={brief.width}
-          height={brief.height}
-          title={showPlain ? "Plain run" : current.skill.name}
-        />
+        <div className="print relative z-10">
+          <CropMarks />
+          <OutputFrame src={current.src} width={brief.width} height={brief.height} title={current.skill.name} eager />
+        </div>
       </div>
 
-      <div className="absolute left-0 right-0 bottom-0 flex justify-between items-center gap-3 flex-wrap">
+      <div className={`relative z-10 mx-auto mt-5 w-full max-w-[640px] flex justify-between items-center gap-3 flex-wrap ${onPaper ? "text-ink" : "text-white"}`}>
         <div className="flex items-baseline gap-2.5 min-w-0">
-          {showPlain ? (
-            <>
-              <span className="font-bold text-[15px] text-accent">Plain run</span>
-              <span className="text-ink-3 text-[13px]">no skill · rating 1,500 by definition</span>
-            </>
-          ) : (
-            <>
-              <Link href={`/s/${current.skill.id}?brief=${brief.id}`} className="font-bold text-[15px] hover:text-accent">
-                {current.skill.name}
-              </Link>
-              <span className="text-ink-3 text-[13px] truncate">
-                {current.skill.author} · {formatNumber(current.rating)} · #{current.rank}
-              </span>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-2 text-[13px] text-ink-3">
-          <span className="tabular-nums">
-            {index + 1} of {n}
+          <Link href={`/s/${current.skill.id}?brief=${brief.id}`} className="font-display text-[20px] hover:underline underline-offset-4">
+            {current.skill.name}
+          </Link>
+          <span className={`label truncate ${onPaper ? "text-ink-3" : "text-white/70"}`}>
+            {current.skill.author} · {formatNumber(current.rating)} · #{current.rank}
           </span>
-          <button
-            type="button"
-            aria-label="Previous skill"
-            onClick={prev}
-            className="w-9 h-9 rounded-full border border-line bg-white inline-flex items-center justify-center text-ink hover:border-ink"
-          >
-            <Chevron dir="left" />
-          </button>
-          <button
-            type="button"
-            aria-label="Next skill"
-            onClick={next}
-            className="w-9 h-9 rounded-full bg-ink text-white inline-flex items-center justify-center"
-          >
-            <Chevron dir="right" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPlain((v) => !v)}
-            aria-pressed={showPlain}
-            className={`h-9 px-3 rounded-full border text-[13px] ${
-              showPlain ? "bg-accent border-accent text-white" : "border-line bg-white text-ink hover:border-ink"
-            }`}
-          >
-            {showPlain ? "Showing plain run" : "Show plain run"}
-          </button>
         </div>
       </div>
     </div>
   );
 }
 
-function Chevron({ dir }: { dir: "left" | "right" }) {
+/** The neighbouring print, tucked half behind the current one. Click to bring it forward. */
+function SidePrint({ brief, item, side, onClick }: { brief: Brief; item: DeckItem; side: "left" | "right"; onClick: () => void }) {
+  const left = side === "left";
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {dir === "left" ? <path d="M10 3L5 8l5 5" /> : <path d="M6 3l5 5-5 5" />}
-    </svg>
+    <button
+      type="button"
+      aria-label={`${left ? "Previous" : "Next"} skill: ${item.skill.name}`}
+      onClick={onClick}
+      className="print absolute top-[6%] w-[78%] cursor-pointer brightness-[0.82] hover:brightness-100 transition-[filter]"
+      style={{
+        [left ? "right" : "left"]: "52%",
+        transform: `rotate(${left ? -5 : 4}deg)`,
+        transformOrigin: left ? "bottom right" : "bottom left",
+      }}
+    >
+      <OutputFrame src={item.src} width={brief.width} height={brief.height} title={item.skill.name} eager />
+    </button>
+  );
+}
+
+/** Corner registration marks just outside the print. */
+function CropMarks() {
+  const mark = "absolute w-3 h-3 border-white/80 pointer-events-none";
+  return (
+    <>
+      <span className={`${mark} -top-4 -left-4 border-r border-b`} />
+      <span className={`${mark} -top-4 -right-4 border-l border-b`} />
+      <span className={`${mark} -bottom-4 -left-4 border-r border-t`} />
+      <span className={`${mark} -bottom-4 -right-4 border-l border-t`} />
+    </>
   );
 }

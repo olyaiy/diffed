@@ -1,4 +1,4 @@
-import type { Style } from "./render-output";
+import type { Style } from "./style";
 
 export interface DiffRow {
   label: string;

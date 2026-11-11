@@ -11,13 +11,14 @@ interface Props {
 /** One brief: the plain run first, then every skill sorted by rating on that brief. */
 export function BriefRow({ brief, limit = 6 }: Props) {
   const ranked = skillsForBrief(brief.id).slice(0, limit);
-  const cardWidth = brief.kind === "mobile" ? "w-[150px]" : "w-[224px]";
+  const cardWidth = "w-[224px]";
   return (
     <section>
       <div className="flex justify-between items-baseline gap-4 mb-3">
-        <h2 className="text-[18px] font-bold tracking-tight">
+        <h2 className="font-display text-[22px] tracking-tight flex items-baseline gap-3">
+          <span className="label text-ink-3">{brief.number}</span>
           <Link href={`/b/${brief.id}`} className="hover:text-accent">
-            {brief.number} {brief.title}
+            {brief.title}
           </Link>
         </h2>
         <Link href={`/b/${brief.id}`} className="text-[13px] text-accent font-semibold">

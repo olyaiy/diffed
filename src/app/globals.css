@@ -2,13 +2,19 @@
 
 @theme inline {
   --font-sans: var(--font-jakarta), system-ui, sans-serif;
-  --color-ink: #121212;
-  --color-ink-2: #444444;
-  --color-ink-3: #6b6b6b;
-  --color-line: #e6e6e6;
-  --color-ground: #ffffff;
-  --color-ground-2: #fafafa;
-  --color-accent: #0e7c86;
+  --font-display: var(--font-newsreader), Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, Menlo, monospace;
+  /* Paper and ink */
+  --color-ink: #17201b;
+  --color-ink-2: #454d48;
+  --color-ink-3: #6f746f;
+  --color-line: #dcd8cb;
+  --color-ground: #f7f5ef;
+  --color-ground-2: #efece2;
+  /* The cutting mat */
+  --color-mat: #23936a;
+  --color-mat-deep: #1a7a55;
+  --color-accent: #1a6e4c;
   --color-accent-ink: #ffffff;
   --color-neg: #b4351c;
 }
@@ -30,4 +36,164 @@ body {
 }
 .strip::-webkit-scrollbar {
   display: none;
+}
+
+/* Small uppercase label, the kind printed on a ruler or a spec sheet. */
+.label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- Cutting mat ---- */
+
+.mat {
+  --mat-inset: 28px;
+  --mat-top: 64px;
+  --mat-major: 128px;
+  --mat-minor: 16px;
+  --mat-rule: 1.5px;
+  background:
+    radial-gradient(120% 90% at 70% 0%, rgba(120, 255, 190, 0.1), transparent 60%),
+    linear-gradient(180deg, var(--color-mat), var(--color-mat-deep));
+}
+
+/* Soft bands of shade, as if light fell across the mat through a window. */
+.mat-shade {
+  position: absolute;
+  inset: -80px;
+  background: repeating-linear-gradient(
+    118deg,
+    transparent 0 170px,
+    rgba(8, 70, 42, 0.5) 260px 330px,
+    transparent 430px 600px
+  );
+  filter: blur(26px);
+  pointer-events: none;
+}
+
+.mat-grid {
+  position: absolute;
+  inset: var(--mat-top) var(--mat-inset) var(--mat-inset);
+  border: var(--mat-rule) solid rgba(255, 255, 255, 0.8);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.3) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.3) 1.5px, transparent 1.5px),
+    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size:
+    var(--mat-major) var(--mat-major),
+    var(--mat-major) var(--mat-major),
+    var(--mat-minor) var(--mat-minor),
+    var(--mat-minor) var(--mat-minor);
+  background-position: -1.5px -1.5px, -1.5px -1.5px, -1px -1px, -1px -1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mat-ruler {
+  position: absolute;
+  display: flex;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.6);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+  pointer-events: none;
+}
+.mat-ruler-x {
+  top: calc(var(--mat-top) - 14px);
+  left: var(--mat-inset);
+  right: var(--mat-inset);
+}
+.mat-ruler-x span {
+  flex: none;
+  width: calc(var(--mat-major) / 2);
+}
+.mat-ruler-y {
+  top: var(--mat-top);
+  bottom: var(--mat-inset);
+  left: calc(var(--mat-inset) - 16px);
+  flex-direction: column;
+}
+.mat-ruler-y span {
+  flex: none;
+  height: calc(var(--mat-major) / 2);
+}
+
+@media (max-width: 767px) {
+  .mat {
+    --mat-inset: 12px;
+    --mat-major: 96px;
+    --mat-minor: 12px;
+  }
+  .mat-ruler {
+    display: none;
+  }
+}
+
+/* A print laid on the mat: white border, a little lift. */
+.print {
+  background: #fff;
+  padding: 8px;
+  border-radius: 2px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.5) inset,
+    0 18px 40px -12px rgba(4, 30, 19, 0.55),
+    0 2px 6px rgba(4, 30, 19, 0.3);
+}
+
+/* ---- How the mat meets the page (see HeroVariant) ---- */
+
+/* The grid runs off the bottom edge instead of closing with a frame. */
+.mat-bleed .mat-grid {
+  bottom: 0;
+  border-bottom: 0;
+}
+
+/* The whole mat, green and lines, fades out over its last stretch. */
+.mat-fade {
+  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 260px);
+  mask-image: linear-gradient(to top, transparent 0, #000 260px);
+}
+
+/* The same grid drawn in ink on paper, lined up with the mat's so the lines carry straight on. */
+.paper-grid {
+  --mat-inset: 28px;
+  --mat-top: 64px;
+  --mat-major: 128px;
+  --mat-minor: 16px;
+  position: absolute;
+  z-index: -1;
+  inset: var(--mat-top) var(--mat-inset) 0;
+  border: 1.5px solid transparent;
+  border-color: transparent rgba(23, 32, 27, 0.16);
+  background-image:
+    linear-gradient(rgba(23, 32, 27, 0.13) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgba(23, 32, 27, 0.13) 1.5px, transparent 1.5px),
+    linear-gradient(rgba(23, 32, 27, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(23, 32, 27, 0.05) 1px, transparent 1px);
+  background-size:
+    var(--mat-major) var(--mat-major),
+    var(--mat-major) var(--mat-major),
+    var(--mat-minor) var(--mat-minor),
+    var(--mat-minor) var(--mat-minor);
+  background-position: -1.5px -1.5px, -1.5px -1.5px, -1px -1px, -1px -1px;
+  pointer-events: none;
+}
+
+/* Runs on past the bottom of the hero for a while, then fades out. */
+.paper-grid-tail {
+  bottom: -520px;
+  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 520px);
+  mask-image: linear-gradient(to top, transparent 0, #000 520px);
+}
+
+@media (max-width: 767px) {
+  .paper-grid {
+    --mat-inset: 12px;
+    --mat-major: 96px;
+    --mat-minor: 12px;
+  }
 }

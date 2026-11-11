@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Brief } from "@/data/briefs";
-import { baselineStyle, formatNumber, ratingFor, type Skill } from "@/data/skills";
-import { renderOutput } from "@/lib/render-output";
+import { formatNumber, ratingFor, type Skill } from "@/data/skills";
+import { outputSrc } from "@/data/outputs";
 import { OutputFrame } from "./output-frame";
 
 interface Props {
@@ -13,10 +13,9 @@ interface Props {
 
 /** One output, captioned. The first card in every row is the plain run. */
 export function SkillCard({ brief, skill, className = "" }: Props) {
-  const html = renderOutput(brief, skill ? skill.style : baselineStyle);
   const frame = (
     <OutputFrame
-      html={html}
+      src={outputSrc(brief.id, skill?.id)}
       width={brief.width}
       height={brief.height}
       title={`${brief.title} — ${skill ? skill.name : "no skill"}`}
