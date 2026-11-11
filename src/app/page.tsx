@@ -1,69 +1,94 @@
-import Image from "next/image";
+import Link from "next/link";
+import { briefs } from "@/data/briefs";
+import { baselineStyle, formatNumber, ratingFor, skills, skillsForBrief } from "@/data/skills";
+import { renderOutput } from "@/lib/render-output";
+import { HeroDeck } from "@/components/hero-deck";
+import { BriefRow } from "@/components/brief-row";
 
 export default function Home() {
+  const hero = briefs[0];
+  const ranked = skillsForBrief(hero.id);
+  const items = ranked.map((skill, i) => ({
+    skill,
+    html: renderOutput(hero, skill.style),
+    rating: ratingFor(skill, hero.id),
+    rank: i + 1,
+  }));
+  const totalOutputs = skills.length * briefs.length + briefs.length;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main>
+      <header className="max-w-[1200px] mx-auto px-6 pt-10 pb-16 grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-14 items-center">
+        <div className="flex flex-col gap-5">
+          <h1 className="text-[44px] lg:text-[52px] leading-[1.02] tracking-[-0.035em] font-bold">
+            One prompt.
+            <br />
+            {skills.length} design skills.
+            <br />
+            Flick through them.
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="text-[17px] leading-relaxed text-ink-2 max-w-[440px]">
+            Every skill in the directory is run on the same brief, with the same model and seed. The plain run sits
+            at the bottom of the stack so you always know what the skill added.
           </p>
+          <div className="flex gap-2.5 items-center flex-wrap">
+            <Link href="#briefs" className="inline-flex items-center h-11 px-[18px] rounded-full bg-accent text-white font-semibold">
+              Browse by brief
+            </Link>
+            <Link href="#method" className="inline-flex items-center h-11 px-[18px] rounded-full border border-line font-semibold">
+              How it&rsquo;s measured
+            </Link>
+          </div>
+          <div className="flex gap-[18px] text-[13px] text-ink-3 pt-1">
+            <span>
+              <b className="text-ink font-semibold">{formatNumber(totalOutputs)}</b> live outputs
+            </span>
+            <span>
+              <b className="text-ink font-semibold">{briefs.length}</b> briefs
+            </span>
+            <span>
+              <b className="text-ink font-semibold">1</b> model
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <HeroDeck brief={hero} items={items} baselineHtml={renderOutput(hero, baselineStyle)} />
+      </header>
+
+      <div className="border-t border-line" />
+
+      <section id="briefs" className="max-w-[1200px] mx-auto px-6 pt-12 pb-16 flex flex-col gap-11">
+        <div className="flex justify-between items-baseline flex-wrap gap-3">
+          <h2 className="text-[24px] font-bold tracking-tight">Five briefs, every skill on each</h2>
+          <div className="text-[13px] text-ink-3">Claude Sonnet 5.5 · seed 41 · mock outputs for now</div>
         </div>
-      </main>
-    </div>
+        {briefs.map((b) => (
+          <BriefRow key={b.id} brief={b} />
+        ))}
+      </section>
+
+      <section id="method" className="border-t border-line">
+        <div className="max-w-[1200px] mx-auto px-6 py-14 grid grid-cols-1 md:grid-cols-3 gap-10">
+          <div className="flex flex-col gap-2">
+            <div className="font-semibold">Fixed conditions</div>
+            <div className="text-ink-2 leading-relaxed">
+              One model, one temperature, one seed per run. The only variable is the skill file.
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <div className="font-semibold">Live output, not screenshots</div>
+            <div className="text-ink-2 leading-relaxed">
+              Every result is the real HTML in a sandboxed frame. Open one full size to resize it and hover it.
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <div className="font-semibold">Rated blind</div>
+            <div className="text-ink-2 leading-relaxed">
+              Pairs are shown unlabeled and voted on. The plain run is pinned at 1,500; a skill&rsquo;s rating is its lift
+              over that, per brief.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
   );
 }
