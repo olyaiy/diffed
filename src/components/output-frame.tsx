@@ -1,24 +1,23 @@
+import { FRAME } from "@/data/examples";
+
 interface Props {
   src: string;
-  /** Viewport the output was made for; sets the aspect ratio. */
-  width: number;
-  height: number;
   className?: string;
   title: string;
   /** Load straight away instead of when scrolled near. */
   eager?: boolean;
 }
 
-/** One output, scaled to fit its container at the brief's aspect ratio. */
-export function OutputFrame({ src, width, height, className = "", title, eager = false }: Props) {
+/** One output, scaled to fit its container. */
+export function OutputFrame({ src, className = "", title, eager = false }: Props) {
   return (
-    <div className={`relative overflow-hidden ${className}`} style={{ aspectRatio: `${width} / ${height}` }}>
+    <div className={`relative overflow-hidden ${className}`} style={{ aspectRatio: `${FRAME.width} / ${FRAME.height}` }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- static mock screenshots, sized by the container */}
       <img
         src={src}
         alt={title}
-        width={width}
-        height={height}
+        width={FRAME.width}
+        height={FRAME.height}
         loading={eager ? "eager" : "lazy"}
         decoding="async"
         draggable={false}

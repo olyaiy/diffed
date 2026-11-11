@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { Brief } from "@/data/briefs";
 import { formatNumber, type Skill } from "@/data/skills";
 import { OutputFrame } from "./output-frame";
 
@@ -14,19 +13,21 @@ interface DeckItem {
 }
 
 interface Props {
-  brief: Brief;
   items: DeckItem[];
-  /** Colour of the caption under the print: white on the mat, ink where it sits on paper. */
-  captionTone?: "white" | "ink";
 }
+
+/**
+ * Width of the main print. It shrinks on short screens so the headline, the
+ * print and its caption all fit on the mat without scrolling.
+ */
+const PRINT_WIDTH = "min(680px, max(340px, (100svh - 440px) * 1.4))";
 
 /**
  * The hero: outputs laid on the mat like prints. The one in the middle is
  * the current skill; the previous and next sit either side. Click one, or
  * use the arrow keys, to bring it forward.
  */
-export function HeroDeck({ brief, items, captionTone = "white" }: Props) {
-  const onPaper = captionTone === "ink";
+export function HeroDeck({ items }: Props) {
   const [index, setIndex] = useState(0);
   const n = items.length;
 
@@ -48,32 +49,30 @@ export function HeroDeck({ brief, items, captionTone = "white" }: Props) {
 
   return (
     <div className="select-none">
-      <div className="relative mx-auto w-full max-w-[640px]">
-        <SidePrint brief={brief} item={before} side="left" onClick={prev} />
-        <SidePrint brief={brief} item={after} side="right" onClick={next} />
+      <div className="relative mx-auto w-full" style={{ maxWidth: PRINT_WIDTH }}>
+        <SidePrint item={before} side="left" onClick={prev} />
+        <SidePrint item={after} side="right" onClick={next} />
 
         <div className="print relative z-10">
           <CropMarks />
-          <OutputFrame src={current.src} width={brief.width} height={brief.height} title={current.skill.name} eager />
+          <OutputFrame src={current.src} title={current.skill.name} eager />
         </div>
       </div>
 
-      <div className={`relative z-10 mx-auto mt-5 w-full max-w-[640px] flex justify-between items-center gap-3 flex-wrap ${onPaper ? "text-ink" : "text-white"}`}>
-        <div className="flex items-baseline gap-2.5 min-w-0">
-          <Link href={`/s/${current.skill.id}?brief=${brief.id}`} className="font-display text-[20px] hover:underline underline-offset-4">
-            {current.skill.name}
-          </Link>
-          <span className={`label truncate ${onPaper ? "text-ink-3" : "text-white/70"}`}>
-            {current.skill.author} · {formatNumber(current.rating)} · #{current.rank}
-          </span>
-        </div>
+      <div style={{ maxWidth: PRINT_WIDTH }} className="relative z-10 mx-auto mt-5 w-full flex items-baseline gap-2.5 min-w-0">
+        <Link href={`/s/${current.skill.id}`} className="font-display text-[20px] text-white hover:underline underline-offset-4">
+          {current.skill.name}
+        </Link>
+        <span className="label truncate text-white/75">
+          {current.skill.author} · {formatNumber(current.rating)} · #{current.rank}
+        </span>
       </div>
     </div>
   );
 }
 
 /** The neighbouring print, tucked half behind the current one. Click to bring it forward. */
-function SidePrint({ brief, item, side, onClick }: { brief: Brief; item: DeckItem; side: "left" | "right"; onClick: () => void }) {
+function SidePrint({ item, side, onClick }: { item: DeckItem; side: "left" | "right"; onClick: () => void }) {
   const left = side === "left";
   return (
     <button
@@ -87,7 +86,7 @@ function SidePrint({ brief, item, side, onClick }: { brief: Brief; item: DeckIte
         transformOrigin: left ? "bottom right" : "bottom left",
       }}
     >
-      <OutputFrame src={item.src} width={brief.width} height={brief.height} title={item.skill.name} eager />
+      <OutputFrame src={item.src} title={item.skill.name} eager />
     </button>
   );
 }

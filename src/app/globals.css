@@ -8,9 +8,9 @@
   --color-ink: #17201b;
   --color-ink-2: #454d48;
   --color-ink-3: #6f746f;
-  --color-line: #dcd8cb;
-  --color-ground: #f7f5ef;
-  --color-ground-2: #efece2;
+  --color-line: #e2e0d9;
+  --color-ground: #fcfcfa;
+  --color-ground-2: #f3f2ee;
   /* The cutting mat */
   --color-mat: #23936a;
   --color-mat-deep: #1a7a55;
@@ -19,8 +19,11 @@
   --color-neg: #b4351c;
 }
 
+/* The page: near-white paper with a fine dot grid, like a dotted notebook. */
 html {
-  background: var(--color-ground);
+  background-color: var(--color-ground);
+  background-image: radial-gradient(circle, rgba(23, 32, 27, 0.16) 1px, transparent 1.4px);
+  background-size: 20px 20px;
   color: var(--color-ink);
 }
 
@@ -144,56 +147,10 @@ body {
     0 2px 6px rgba(4, 30, 19, 0.3);
 }
 
-/* ---- How the mat meets the page (see HeroVariant) ---- */
-
-/* The grid runs off the bottom edge instead of closing with a frame. */
-.mat-bleed .mat-grid {
-  bottom: 0;
-  border-bottom: 0;
-}
-
-/* The whole mat, green and lines, fades out over its last stretch. */
-.mat-fade {
-  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 260px);
-  mask-image: linear-gradient(to top, transparent 0, #000 260px);
-}
-
-/* The same grid drawn in ink on paper, lined up with the mat's so the lines carry straight on. */
-.paper-grid {
-  --mat-inset: 28px;
-  --mat-top: 64px;
-  --mat-major: 128px;
-  --mat-minor: 16px;
-  position: absolute;
-  z-index: -1;
-  inset: var(--mat-top) var(--mat-inset) 0;
-  border: 1.5px solid transparent;
-  border-color: transparent rgba(23, 32, 27, 0.16);
-  background-image:
-    linear-gradient(rgba(23, 32, 27, 0.13) 1.5px, transparent 1.5px),
-    linear-gradient(90deg, rgba(23, 32, 27, 0.13) 1.5px, transparent 1.5px),
-    linear-gradient(rgba(23, 32, 27, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(23, 32, 27, 0.05) 1px, transparent 1px);
-  background-size:
-    var(--mat-major) var(--mat-major),
-    var(--mat-major) var(--mat-major),
-    var(--mat-minor) var(--mat-minor),
-    var(--mat-minor) var(--mat-minor);
-  background-position: -1.5px -1.5px, -1.5px -1.5px, -1px -1px, -1px -1px;
-  pointer-events: none;
-}
-
-/* Runs on past the bottom of the hero for a while, then fades out. */
-.paper-grid-tail {
-  bottom: -520px;
-  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 520px);
-  mask-image: linear-gradient(to top, transparent 0, #000 520px);
-}
-
-@media (max-width: 767px) {
-  .paper-grid {
-    --mat-inset: 12px;
-    --mat-major: 96px;
-    --mat-minor: 12px;
-  }
+/* The same print lying on the paper instead of the mat: a shorter, lighter shadow and a hairline edge. */
+.print-flat {
+  box-shadow:
+    0 0 0 1px rgba(23, 32, 27, 0.08),
+    0 14px 26px -16px rgba(23, 32, 27, 0.35),
+    0 1px 3px rgba(23, 32, 27, 0.12);
 }
