@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { formatNumber, type Skill } from "@/data/skills";
+import { Publisher } from "./publisher";
 import { OutputFrame } from "./output-frame";
 
 interface DeckItem {
-  skill: Skill;
-  src: string;
-  rating: number;
-  rank: number;
+  skill: { id: string; name: string; author: string; authorLogo: string | null; verified: boolean };
+  src: string | null;
 }
 
 interface Props {
@@ -59,13 +57,11 @@ export function HeroDeck({ items }: Props) {
         </div>
       </div>
 
-      <div style={{ maxWidth: PRINT_WIDTH }} className="relative z-10 mx-auto mt-5 w-full flex items-baseline gap-2.5 min-w-0">
+      <div style={{ maxWidth: PRINT_WIDTH }} className="relative z-10 mx-auto mt-5 w-full flex items-center gap-3 min-w-0">
         <Link href={`/s/${current.skill.id}`} className="font-display text-[20px] text-white hover:underline underline-offset-4">
           {current.skill.name}
         </Link>
-        <span className="label truncate text-white/75">
-          {current.skill.author} · {formatNumber(current.rating)} · #{current.rank}
-        </span>
+        <Publisher name={current.skill.author} logo={current.skill.authorLogo} verified={current.skill.verified} onDark className="text-[13px] text-white/80" />
       </div>
     </div>
   );

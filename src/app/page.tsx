@@ -1,18 +1,16 @@
 import Link from "next/link";
-import { examples } from "@/data/examples";
-import { outputSrc } from "@/data/outputs";
-import { rating, skillsByRating } from "@/data/skills";
+import { getCatalog } from "@/db/catalog";
 import { CuttingMat } from "@/components/cutting-mat";
 import { HeroDeck } from "@/components/hero-deck";
 import { SkillCard } from "@/components/skill-card";
 
-export default function Home() {
-  const ranked = skillsByRating();
-  const items = ranked.map((skill, i) => ({
-    skill,
-    src: outputSrc(examples[0].id, skill.id),
-    rating: rating(skill),
-    rank: i + 1,
+export default async function Home() {
+  const catalog = await getCatalog();
+  const ranked = catalog.skills;
+  const first = catalog.examples[0]?.id ?? "";
+  const items = ranked.map((skill) => ({
+    skill: { id: skill.id, name: skill.name, author: skill.author, authorLogo: skill.authorLogo, verified: skill.verified },
+    src: catalog.output(first, skill.id)?.poster ?? null,
   }));
 
   return (
@@ -47,8 +45,8 @@ export default function Home() {
       <section id="skills" className="max-w-[1200px] mx-auto px-6 md:px-12 pt-16 pb-20 flex flex-col gap-10">
         <h2 className="font-display text-[34px] tracking-tight">All {ranked.length} skills</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-          {ranked.map((s, i) => (
-            <SkillCard key={s.id} skill={s} rank={i + 1} />
+          {ranked.map((s) => (
+            <SkillCard key={s.id} skill={s} src={catalog.output(first, s.id)?.poster ?? null} />
           ))}
         </div>
       </section>

@@ -1,15 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { examples, getExample } from "@/data/examples";
-import { outputSrc } from "@/data/outputs";
-import { baselineStyle, formatLift, formatNumber, getSkill, rating, skills, skillsByRating } from "@/data/skills";
+import { getCatalog } from "@/db/catalog";
+import { baselineStyle } from "@/data/skills";
+import { Publisher } from "@/components/publisher";
 import { CuttingMat } from "@/components/cutting-mat";
 import { OutputFrame } from "@/components/output-frame";
 import { styleDiff } from "@/lib/style-diff";
-
-export function generateStaticParams() {
-  return skills.map((s) => ({ skill: s.id }));
-}
 
 export default async function SkillPage({
   params,
@@ -20,11 +16,18 @@ export default async function SkillPage({
 }) {
   const { skill: id } = await params;
   const { example: exampleParam } = await searchParams;
-  const skill = getSkill(id);
+  const catalog = await getCatalog();
+  const rank = catalog.skills.findIndex((s) => s.id === id) + 1;
+  const skill = catalog.skills[rank - 1];
   if (!skill) notFound();
-  const focus = (exampleParam && getExample(exampleParam)) || examples[0];
-  const rank = skillsByRating().findIndex((s) => s.id === skill.id) + 1;
-  const diff = styleDiff(baselineStyle, skill.style);
+  // Only the examples this skill actually has a design for.
+  const examples = catalog.examples.filter((e) => catalog.output(e.id, skill.id));
+  if (examples.length === 0) notFound();
+  const focus = examples.find((e) => e.id === exampleParam) ?? examples[0];
+  const before = catalog.before(focus.id, skill.id);
+  const after = catalog.output(focus.id, skill.id);
+  const fullSize = after?.live ?? (after ? `/o/${skill.id}/${focus.id}` : null);
+  const diff = skill.style ? styleDiff(baselineStyle, skill.style) : [];
 
   return (
     <main className="overflow-x-clip">
@@ -44,31 +47,51 @@ export default async function SkillPage({
                 <span className="mx-1.5">/</span> {skill.category}
               </div>
               <h1 className="font-display text-[48px] md:text-[64px] leading-[1.02] tracking-[-0.02em]">{skill.name}</h1>
-              <div className="text-white/80 text-[15px]">
-                by <span className="font-medium text-white">{skill.author}</span> · v{skill.version} · updated {skill.updated}
-              </div>
               <p className="text-white/80 text-[15px] leading-relaxed max-w-[560px]">{skill.description}</p>
               <div className="flex gap-2 items-center flex-wrap pt-1">
                 <code className="inline-flex items-center h-9 px-3 border border-white/50 rounded-[3px] bg-black/15 font-mono text-[12px]">
-                  npx skills add {skill.author.split(" ")[0].toLowerCase()}/{skill.id}
+                  {skill.sourceRepo ? `npx skills add https://github.com/${skill.sourceRepo} --skill ${skill.id}` : `npx skills add ${skill.author.split(" ")[0].toLowerCase()}/${skill.id}`}
                 </code>
                 <button type="button" className="h-9 px-3 rounded-[3px] bg-white text-ink text-[13px] font-semibold">
                   Copy
                 </button>
-                <a href="#" className="h-9 px-3 inline-flex items-center text-[13px] font-semibold hover:underline underline-offset-4">
-                  Source →
-                </a>
+                {skill.sourceUrl && (
+                  <a href={skill.sourceUrl} target="_blank" rel="noreferrer" className="h-9 px-3 inline-flex items-center text-[13px] font-semibold hover:underline underline-offset-4">
+                    Source →
+                  </a>
+                )}
               </div>
             </div>
             <div className="print !px-5 !py-4 text-ink">
-              <div className="flex items-baseline gap-2.5 pb-2">
-                <span className="font-display text-[44px] tracking-tight leading-none tabular-nums">{formatNumber(rating(skill))}</span>
-                <span className="label text-ink-3">
-                  No. {String(rank).padStart(2, "0")} of {skills.length}
-                </span>
+              <div className="pb-3 border-b border-line">
+                <div className="label text-ink-3 mb-2">Published by</div>
+                <Publisher name={skill.author} logo={skill.authorLogo} verified={skill.verified} size="lg" className="text-[17px]" />
+                {skill.verified && skill.sourceRepo && (
+                  <p className="mt-2 text-[12px] leading-snug text-ink-3">
+                    Verified publisher. Imported from {skill.sourceRepo.split("/")[0]}&rsquo;s official GitHub repository.
+                  </p>
+                )}
               </div>
-              <Row k="Lift over no skill" v={formatLift(skill.lift)} accent />
-              <Row k="Blind votes" v={formatNumber(skill.votes)} last />
+              {(skill.installs !== null || skill.stars !== null) && (
+                <div className="grid grid-cols-2 gap-3 py-3 border-b border-line">
+                  {skill.installs !== null && <Stat label="Installs" value={compact(skill.installs)} />}
+                  {skill.stars !== null && <Stat label="GitHub stars" value={compact(skill.stars)} />}
+                </div>
+              )}
+              <Row k="Version" v={skill.sourceCommit ? <span className="font-mono">{skill.sourceCommit.slice(0, 7)}</span> : `v${skill.version}`} />
+              <Row k="Updated" v={skill.updated} />
+              {skill.license && <Row k="License" v={skill.license.replace(/^Complete terms in /, "See ")} />}
+              {skill.sourceUrl && (
+                <Row
+                  k="Source"
+                  v={
+                    <a href={skill.sourceUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                      {skill.sourceRepo ?? "View"}
+                    </a>
+                  }
+                  last
+                />
+              )}
             </div>
           </header>
 
@@ -76,22 +99,25 @@ export default async function SkillPage({
             <div className="grid gap-6 md:gap-8 grid-cols-1 md:grid-cols-2">
               <figure className="flex flex-col gap-3">
                 <div className="print md:rotate-[-0.6deg]">
-                  <OutputFrame src={outputSrc(focus.id)} eager title="No skill" />
+                  <OutputFrame src={before?.poster ?? null} eager title="No skill" />
                 </div>
                 <figcaption className="label text-white/75">Without · no skill</figcaption>
               </figure>
               <figure className="flex flex-col gap-3">
                 <div className="print md:rotate-[0.5deg]">
-                  <OutputFrame src={outputSrc(focus.id, skill.id)} eager title={skill.name} />
+                  <OutputFrame src={after?.poster ?? null} eager title={skill.name} />
                 </div>
                 <figcaption className="label text-white flex justify-between gap-3">
                   <span>With {skill.name}</span>
-                  <a href={`/o/${skill.id}/${focus.id}`} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
-                    Open full size ↗
-                  </a>
+                  {fullSize && (
+                    <a href={fullSize} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
+                      {after?.live ? "Open live design ↗" : "Open full size ↗"}
+                    </a>
+                  )}
                 </figcaption>
               </figure>
             </div>
+            {examples.length > 1 && (
             <div className="flex gap-4 flex-wrap pt-3">
               {examples.map((e) => (
                 <Link
@@ -102,16 +128,18 @@ export default async function SkillPage({
                   className="flex flex-col gap-2 w-[132px] md:w-[150px]"
                 >
                   <div className={`print !p-1 ${e.id === focus.id ? "outline outline-2 outline-offset-2 outline-white" : "brightness-[0.8] hover:brightness-100"}`}>
-                    <OutputFrame src={outputSrc(e.id, skill.id)} title={`${skill.name}, ${e.label}`} />
+                    <OutputFrame src={catalog.output(e.id, skill.id)?.poster ?? null} title={`${skill.name}, ${e.label}`} />
                   </div>
                   <span className={`label ${e.id === focus.id ? "text-white" : "text-white/70"}`}>{e.label}</span>
                 </Link>
               ))}
             </div>
+            )}
           </section>
         </div>
       </div>
 
+      {diff.length > 0 && (
       <div className="max-w-[1200px] mx-auto px-6 md:px-12 pt-14 pb-20">
       <section className="max-w-[640px]">
         <h2 className="font-display text-[30px] tracking-tight mb-2">What it changes</h2>
@@ -136,11 +164,12 @@ export default async function SkillPage({
         ))}
       </section>
       </div>
+      )}
     </main>
   );
 }
 
-function Row({ k, v, accent = false, last = false }: { k: string; v: string; accent?: boolean; last?: boolean }) {
+function Row({ k, v, accent = false, last = false }: { k: string; v: React.ReactNode; accent?: boolean; last?: boolean }) {
   return (
     <div className={`flex justify-between gap-3 py-2.5 text-[13px] ${last ? "" : "border-b border-line"}`}>
       <span className="text-ink-3">{k}</span>
@@ -151,4 +180,18 @@ function Row({ k, v, accent = false, last = false }: { k: string; v: string; acc
 
 function Swatch({ c }: { c: string }) {
   return <span className="inline-block w-4 h-4 rounded border border-black/10" style={{ background: c }} />;
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="label text-ink-3">{label}</div>
+      <div className="font-display text-[28px] leading-tight tabular-nums mt-0.5">{value}</div>
+    </div>
+  );
+}
+
+/** 1100000 → "1.1M", 193100 → "193.1K", the way skills.sh shows them. */
+function compact(n: number): string {
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }

@@ -13,6 +13,7 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { createSessionToken, passwordMatches, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/admin/session";
 import { deleteRunFiles, putRunFile } from "@/lib/r2";
 import { fetchSkill } from "@/lib/skills/github";
+import { fetchStats } from "@/lib/skills/stats";
 
 export type FormState = { error?: string; ok?: string };
 
@@ -137,9 +138,11 @@ export async function importSkill(_prev: FormState, form: FormData): Promise<For
       .returning();
   }
 
+  const stats = await fetchStats(`${source.owner}/${source.repo}`, id);
   await db.insert(skills).values({
     id,
-    name: fm.name || id,
+    // "frontend-design" reads as "Frontend Design"; the ID keeps the slug.
+    name: (fm.name || id).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
     author: publisher.name,
     category,
     version: source.commit.slice(0, 7),
@@ -153,10 +156,50 @@ export async function importSkill(_prev: FormState, form: FormData): Promise<For
     sourceCommitAt: source.commitAt,
     sourceFiles: source.files,
     license: fm.license || null,
+    stars: stats.stars,
+    installs: stats.installs,
+    statsUpdatedAt: new Date(),
   });
 
   refreshSite();
   redirect(`/admin/skills/${id}`);
+}
+
+/**
+ * Installs and stars. "Fetch" pulls stars from GitHub and installs from
+ * skills.sh (when reachable); "Save" stores what you typed. An empty field
+ * clears that number.
+ */
+export async function saveStats(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = text(form, "id");
+  const db = writerDb();
+  const [skill] = await db.select().from(skills).where(eq(skills.id, id));
+  if (!skill) return { error: "That skill doesn't exist." };
+
+  const num = (name: string) => {
+    const raw = text(form, name).replace(/[,\s]/g, "");
+    return raw === "" ? null : Number(raw);
+  };
+  let installs = num("installs");
+  let stars = num("stars");
+  if ([installs, stars].some((n) => n !== null && (!Number.isInteger(n) || n < 0))) return { error: "Use whole numbers, like 1100000." };
+
+  let note = "Saved.";
+  if (form.get("intent") === "fetch") {
+    if (!skill.sourceRepo) return { error: "Only skills imported from GitHub can fetch their numbers." };
+    const fetched = await fetchStats(skill.sourceRepo, skill.id);
+    stars = fetched.stars ?? stars;
+    installs = fetched.installs ?? installs;
+    note =
+      fetched.installs === null
+        ? "Fetched stars from GitHub. Installs need the skills.sh API, which only works once the site is on Vercel, so type them for now."
+        : "Fetched stars and installs.";
+  }
+
+  await db.update(skills).set({ installs, stars, statsUpdatedAt: new Date() }).where(eq(skills.id, id));
+  refreshSite();
+  return { ok: note };
 }
 
 export async function deleteSkill(_prev: FormState, form: FormData): Promise<FormState> {

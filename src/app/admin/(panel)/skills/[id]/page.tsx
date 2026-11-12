@@ -2,12 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, desc, eq, isNull, or } from "drizzle-orm";
 import { writerDb } from "@/db/admin";
+import { mockPoster } from "@/db/catalog";
 import { runFileUrl } from "@/db/queries";
 import { examples, isVerified, publishers, runs, skills, type PublisherRow, type RunRow, type SkillRow } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin/auth";
 import { deleteRun, setCurrentRun } from "../../../actions";
 import { DeleteSkillForm } from "../../../_components/delete-skill-form";
 import { SkillForm } from "../../../_components/skill-form";
+import { StatsForm } from "../../../_components/stats-form";
 import { buttonDanger, buttonQuiet } from "../../../_components/styles";
 import { UploadRunForm } from "../../../_components/upload-run-form";
 
@@ -44,6 +46,19 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
 
       <Source skill={skill} publisher={publisher} />
 
+      <section className="grid gap-3" aria-labelledby="numbers">
+        <div>
+          <h2 id="numbers" className="text-[18px] font-semibold">
+            Installs and stars
+          </h2>
+          <p className="mt-1 text-ink-2">
+            Shown on the public skill page.
+            {skill.statsUpdatedAt ? ` Last updated ${skill.statsUpdatedAt.toISOString().slice(0, 10)}.` : " Not set yet."}
+          </p>
+        </div>
+        <StatsForm key={`${skill.installs}-${skill.stars}`} id={skill.id} installs={skill.installs} stars={skill.stars} canFetch={Boolean(skill.sourceRepo)} />
+      </section>
+
       <section className="grid gap-5" aria-labelledby="designs">
         <div>
           <h2 id="designs" className="text-[18px] font-semibold">
@@ -71,6 +86,7 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
                   runs={forExample.filter((r) => r.skillId === null)}
                   exampleId={example.id}
                   skillId="plain"
+                  placeholder={mockPoster(example.id)}
                   aspect={`${example.viewportWidth} / ${example.viewportHeight}`}
                 />
                 <Slot
@@ -79,6 +95,7 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
                   runs={forExample.filter((r) => r.skillId === skill.id)}
                   exampleId={example.id}
                   skillId={skill.id}
+                  placeholder={mockPoster(example.id, skill.id)}
                   aspect={`${example.viewportWidth} / ${example.viewportHeight}`}
                   divider
                 />
@@ -175,6 +192,7 @@ function Slot({
   exampleId,
   skillId,
   aspect,
+  placeholder,
   divider = false,
 }: {
   title: string;
@@ -183,6 +201,8 @@ function Slot({
   exampleId: string;
   skillId: string;
   aspect: string;
+  /** Mock screenshot shown for reference until a real design is uploaded. */
+  placeholder: string | null;
   divider?: boolean;
 }) {
   const current = slotRuns.find((r) => r.isCurrent);
@@ -211,6 +231,14 @@ function Slot({
               Open live design ↗
             </a>
           </div>
+        </>
+      ) : placeholder ? (
+        <>
+          <div className="relative border border-dashed border-line overflow-hidden" style={{ aspectRatio: aspect }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- local mock screenshot */}
+            <img src={placeholder} alt={`${title} placeholder`} className="w-full h-full object-cover object-top opacity-70" loading="lazy" />
+          </div>
+          <p className="text-[12px] text-ink-3">Placeholder, shown on the site until you upload a real design.</p>
         </>
       ) : (
         <div className="grid place-items-center border border-dashed border-line bg-ground text-[13px] text-ink-3" style={{ aspectRatio: aspect }}>

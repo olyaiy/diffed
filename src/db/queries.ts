@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { db } from "./client";
-import { examples, runs, skills } from "./schema";
+import { examples, publishers, runs, skills } from "./schema";
 
 /**
  * Every read the site makes goes through here, cached under one tag.
@@ -34,6 +34,13 @@ export const getCurrentRuns = cached("current-runs", (skillId: string | null) =>
     .select()
     .from(runs)
     .where(and(eq(runs.isCurrent, true), skillId === null ? isNull(runs.skillId) : eq(runs.skillId, skillId))),
+);
+
+export const getPublishers = cached("publishers", () => db().select().from(publishers));
+
+/** Every current run, newest first. */
+export const getAllCurrentRuns = cached("all-current-runs", () =>
+  db().select().from(runs).where(eq(runs.isCurrent, true)).orderBy(desc(runs.createdAt)),
 );
 
 /** Public URL of a run's file in R2, e.g. runFileUrl(run.hash, "poster.jpg"). */

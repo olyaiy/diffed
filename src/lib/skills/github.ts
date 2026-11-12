@@ -52,7 +52,7 @@ export function parseSkillUrl(raw: string): Location | null {
   return null;
 }
 
-async function gh<T>(path: string): Promise<T> {
+export async function gh<T>(path: string): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "diffed-admin" };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const res = await fetch(`https://api.github.com${path}`, { headers, cache: "no-store" });

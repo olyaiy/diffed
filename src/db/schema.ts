@@ -38,6 +38,10 @@ export const skills = pgTable("skills", {
   /** Files in the skill's folder at that commit, e.g. ["SKILL.md", "LICENSE.txt"]. */
   sourceFiles: jsonb().$type<string[]>(),
   license: text(),
+  /** Installs as counted by skills.sh, and stars on the source repo. Refreshed from the admin. */
+  installs: integer(),
+  stars: integer(),
+  statsUpdatedAt: timestamp({ withTimezone: true }),
   /** Full SKILL.md, shown on the skill page. */
   skillMd: text(),
   /** Placeholder ranking numbers until real voting exists. */
