@@ -1,0 +1,3 @@
+/* Scan only the design's own files. Explicit, because .work/ is gitignored and Tailwind skips ignored paths when detecting sources. */
+@import "tailwindcss" source(none);
+@source "./src";

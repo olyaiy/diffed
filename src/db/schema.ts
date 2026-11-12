@@ -3,6 +3,20 @@ import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, 
 import type { Style } from "@/lib/style";
 
 /**
+ * Who publishes skills. A skill is verified when it was imported from a repo
+ * owned by a verified publisher (see `isVerified`). `verified` is set by hand.
+ */
+export const publishers = pgTable("publishers", {
+  id: text().primaryKey(), // slug, e.g. "anthropic"
+  name: text().notNull(),
+  /** GitHub user or org that owns the publisher's repos, e.g. "anthropics". */
+  githubOwner: text().unique(),
+  url: text(),
+  verified: boolean().notNull().default(false),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * A design skill. Added and edited by hand for now; the seed and ingest
  * scripts upsert these rows. Bump `version` whenever the skill text changes
  * so runs record which version made them.
@@ -15,6 +29,15 @@ export const skills = pgTable("skills", {
   version: text().notNull(),
   description: text().notNull(),
   sourceUrl: text(),
+  publisherId: text().references(() => publishers.id, { onDelete: "set null" }),
+  /** Where an imported skill came from: "owner/repo", the folder in it, and the commit it was read at. */
+  sourceRepo: text(),
+  sourcePath: text(),
+  sourceCommit: text(),
+  sourceCommitAt: timestamp({ withTimezone: true }),
+  /** Files in the skill's folder at that commit, e.g. ["SKILL.md", "LICENSE.txt"]. */
+  sourceFiles: jsonb().$type<string[]>(),
+  license: text(),
   /** Full SKILL.md, shown on the skill page. */
   skillMd: text(),
   /** Placeholder ranking numbers until real voting exists. */
@@ -66,6 +89,13 @@ export const runs = pgTable(
   ],
 );
 
+export type PublisherRow = typeof publishers.$inferSelect;
 export type SkillRow = typeof skills.$inferSelect;
 export type ExampleRow = typeof examples.$inferSelect;
 export type RunRow = typeof runs.$inferSelect;
+
+/** Verified means: the skill was read from a repo the verified publisher owns. */
+export function isVerified(skill: Pick<SkillRow, "sourceRepo">, publisher: PublisherRow | null | undefined): boolean {
+  if (!publisher?.verified || !publisher.githubOwner || !skill.sourceRepo) return false;
+  return skill.sourceRepo.split("/")[0].toLowerCase() === publisher.githubOwner.toLowerCase();
+}

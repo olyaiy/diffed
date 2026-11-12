@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Build template for AI designs; its own package, not app code.
+    "ingest/template/**",
   ]),
 ]);
 

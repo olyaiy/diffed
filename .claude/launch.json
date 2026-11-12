@@ -3,9 +3,26 @@
   "configurations": [
     {
       "name": "dev",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeExecutable": "portless",
+      "runtimeArgs": [
+        "run",
+        "--app-port",
+        "3000",
+        "next",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "prod-check",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "next",
+        "start",
+        "-p",
+        "3100"
+      ],
+      "port": 3100
     }
   ]
 }
