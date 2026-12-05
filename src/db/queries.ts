@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { db } from "./client";
-import { examples, publishers, runs, skills } from "./schema";
+import { examples, publishers, runs, skillCommands, skills } from "./schema";
 
 /**
  * Every read the site makes goes through here, cached under one tag.
@@ -43,9 +43,34 @@ export const getAllCurrentRuns = cached("all-current-runs", () =>
   db().select().from(runs).where(eq(runs.isCurrent, true)).orderBy(desc(runs.createdAt)),
 );
 
+export const getSkillCommands = cached("skill-commands", () => db().select().from(skillCommands).orderBy(asc(skillCommands.position)));
+
+/** The designs that current command runs started from, even if they've since been replaced. */
+export const getBaseRuns = cached("base-runs", () =>
+  db()
+    .select()
+    .from(runs)
+    .where(
+      inArray(
+        runs.id,
+        db()
+          .select({ id: runs.baseRunId })
+          .from(runs)
+          .where(and(eq(runs.isCurrent, true), isNotNull(runs.baseRunId))),
+      ),
+    ),
+);
+
 /** Public URL of a run's file in R2, e.g. runFileUrl(run.hash, "poster.jpg"). */
 export function runFileUrl(hash: string, file: "index.html" | "poster.jpg" | "App.tsx"): string {
   const base = process.env.NEXT_PUBLIC_OUTPUTS_URL;
   if (!base) throw new Error("NEXT_PUBLIC_OUTPUTS_URL is not set.");
   return `${base.replace(/\/$/, "")}/runs/${hash}/${file}`;
+}
+
+/** Public URL of one stored skill file, by its git blob hash. */
+export function skillFileUrl(blobSha: string): string {
+  const base = process.env.NEXT_PUBLIC_OUTPUTS_URL;
+  if (!base) throw new Error("NEXT_PUBLIC_OUTPUTS_URL is not set.");
+  return `${base.replace(/\/$/, "")}/skill-files/${blobSha}`;
 }

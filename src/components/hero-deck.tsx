@@ -6,7 +6,7 @@ import { Publisher } from "./publisher";
 import { OutputFrame } from "./output-frame";
 
 interface DeckItem {
-  skill: { id: string; name: string; author: string; authorLogo: string | null; verified: boolean };
+  skill: { id: string; name: string; author: string; authorLogo: string | null; authorUrl: string | null; verified: boolean };
   src: string | null;
 }
 
@@ -61,7 +61,7 @@ export function HeroDeck({ items }: Props) {
         <Link href={`/s/${current.skill.id}`} className="font-display text-[20px] text-white hover:underline underline-offset-4">
           {current.skill.name}
         </Link>
-        <Publisher name={current.skill.author} logo={current.skill.authorLogo} verified={current.skill.verified} onDark className="text-[13px] text-white/80" />
+        <Publisher name={current.skill.author} logo={current.skill.authorLogo} verified={current.skill.verified} href={current.skill.authorUrl} onDark className="text-[13px] text-white/80" />
       </div>
     </div>
   );

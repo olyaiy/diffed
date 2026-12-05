@@ -1,0 +1,22 @@
+@AGENTS.md
+
+# Diffed
+
+A gallery of design skills (Claude Code skills like Swiss Grid, Impeccable): every skill is run on the same example prompts (fintech, devtools, ai-landing, productivity), and the site shows the outputs side by side against the plain, no-skill design ("diffed").
+
+## Stack
+- Next.js 16 (App Router, Turbopack), React 19, Tailwind 4. Read `node_modules/next/dist/docs/` before relying on memory, per AGENTS.md.
+- Neon Postgres via Drizzle (`src/db/schema.ts`, migrations in `drizzle/`, see `drizzle/README.md`). Three roles: reader (`DATABASE_URL`, site), writer (`DATABASE_URL_WRITER`, /admin actions), owner (`DATABASE_URL_ADMIN`, scripts only).
+- Cloudflare R2 bucket for outputs: `runs/<hash>/`, `skill-files/<blobSha>`, `publisher-logos/`.
+- `/admin` (password login) imports skills from GitHub, adds commands, uploads runs. `scripts/ingest.ts` builds runs locally from `ingest/template` (Vite scaffold + screenshot).
+- Architecture drawing and decision log: `docs/architecture.html`.
+
+## Routes
+`/` hero deck · `/skills` catalog · `/s/[skill]` skill page · `/o/...` output · `/mat` cutting mat · `/admin` panel · `/api` revalidate.
+
+## Where it stands (moved from another computer on 2026-12-04)
+- Work is on branch `iteration-1`. Last real commit: "Read public pages from Neon, show publisher and install stats". The next commit holds work that was never committed on the old machine: per-commit skill files in R2, skill commands (e.g. /polish, /bolder) with before/after runs, publisher logos, `createdAt` ordering, migrations 0003–0006.
+- Neon has all 7 migrations applied (4 examples, 11 skills, 11 commands, 60 skill files, 4 runs, 2 publishers at move time).
+- `backup/` (gitignored) holds a JSON dump of every Neon table and a full mirror of the R2 bucket from the move date.
+- `public/mock/` holds placeholder screenshots; it is gitignored on purpose (third-party work).
+- `npm run dev` uses `portless`; install it (`npm i -g portless`) or run `npx next dev`.

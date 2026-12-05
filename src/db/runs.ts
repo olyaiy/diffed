@@ -5,9 +5,14 @@ import { runs } from "./schema";
 
 type Db = NeonHttpDatabase<typeof schema>;
 
-/** Runs in the same slot: one example, one skill (or plain), one model. */
-function slot(exampleId: string, skillId: string | null, model: string) {
-  return and(eq(runs.exampleId, exampleId), skillId === null ? isNull(runs.skillId) : eq(runs.skillId, skillId), eq(runs.model, model));
+/** Runs in the same slot: one example, one skill (or plain), one command (or none), one model. */
+function slot(exampleId: string, skillId: string | null, model: string, command: string | null = null) {
+  return and(
+    eq(runs.exampleId, exampleId),
+    skillId === null ? isNull(runs.skillId) : eq(runs.skillId, skillId),
+    command === null ? isNull(runs.command) : eq(runs.command, command),
+    eq(runs.model, model),
+  );
 }
 
 /**
@@ -16,10 +21,18 @@ function slot(exampleId: string, skillId: string | null, model: string) {
  */
 export async function insertCurrentRun(
   db: Db,
-  values: { exampleId: string; skillId: string | null; skillVersion: string | null; model: string; hash: string },
+  values: {
+    exampleId: string;
+    skillId: string | null;
+    skillVersion: string | null;
+    model: string;
+    hash: string;
+    command?: string | null;
+    baseRunId?: string | null;
+  },
 ): Promise<string> {
   const [, [run]] = await db.batch([
-    db.update(runs).set({ isCurrent: false }).where(and(slot(values.exampleId, values.skillId, values.model), eq(runs.isCurrent, true))),
+    db.update(runs).set({ isCurrent: false }).where(and(slot(values.exampleId, values.skillId, values.model, values.command ?? null), eq(runs.isCurrent, true))),
     db.insert(runs).values({ ...values, isCurrent: true }).returning({ id: runs.id }),
   ]);
   return run.id;
@@ -30,7 +43,7 @@ export async function makeRunCurrent(db: Db, runId: string): Promise<void> {
   const [run] = await db.select().from(runs).where(eq(runs.id, runId));
   if (!run) throw new Error("Run not found.");
   await db.batch([
-    db.update(runs).set({ isCurrent: false }).where(and(slot(run.exampleId, run.skillId, run.model), eq(runs.isCurrent, true))),
+    db.update(runs).set({ isCurrent: false }).where(and(slot(run.exampleId, run.skillId, run.model, run.command), eq(runs.isCurrent, true))),
     db.update(runs).set({ isCurrent: true }).where(eq(runs.id, runId)),
   ]);
 }

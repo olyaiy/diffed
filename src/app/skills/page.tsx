@@ -22,20 +22,24 @@ export default async function SkillsIndex() {
           <div>Example</div>
         </div>
         {ranked.map((s) => (
-          <Link
+          <div
             key={s.id}
-            href={`/s/${s.id}`}
-            className="grid grid-cols-[1fr_140px_180px] gap-4 items-center py-3 px-2 border-b border-line hover:bg-ground-2"
+            className="relative grid grid-cols-[1fr_140px_180px] gap-4 items-center py-3 px-2 border-b border-line hover:bg-ground-2"
           >
             <div>
-              <div className="font-display text-[20px]">{s.name}</div>
-              <Publisher name={s.author} logo={s.authorLogo} verified={s.verified} className="mt-1 text-[13px] text-ink-2" />
+              {/* The name's link covers the whole row; the publisher link sits above it. */}
+              <Link href={`/s/${s.id}`} className="font-display text-[20px] after:absolute after:inset-0">
+                {s.name}
+              </Link>
+              <div>
+                <Publisher name={s.author} logo={s.authorLogo} verified={s.verified} href={s.authorUrl} className="relative z-10 mt-1 text-[13px] text-ink-2" />
+              </div>
             </div>
             <div className="text-ink-2">{s.category}</div>
             <div className="print print-flat w-[180px] !p-1">
               <OutputFrame src={catalog.output(first, s.id)?.poster ?? null} title={s.name} />
             </div>
-          </Link>
+          </div>
         ))}
       </div>
     </main>

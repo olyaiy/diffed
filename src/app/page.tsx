@@ -9,7 +9,7 @@ export default async function Home() {
   const ranked = catalog.skills;
   const first = catalog.examples[0]?.id ?? "";
   const items = ranked.map((skill) => ({
-    skill: { id: skill.id, name: skill.name, author: skill.author, authorLogo: skill.authorLogo, verified: skill.verified },
+    skill: { id: skill.id, name: skill.name, author: skill.author, authorLogo: skill.authorLogo, authorUrl: skill.authorUrl, verified: skill.verified },
     src: catalog.output(first, skill.id)?.poster ?? null,
   }));
 

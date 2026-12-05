@@ -12,18 +12,21 @@ export default async function SkillPage({
   searchParams,
 }: {
   params: Promise<{ skill: string }>;
-  searchParams: Promise<{ example?: string }>;
+  searchParams: Promise<{ example?: string; command?: string }>;
 }) {
   const { skill: id } = await params;
-  const { example: exampleParam } = await searchParams;
+  const { example: exampleParam, command: commandParam } = await searchParams;
   const catalog = await getCatalog();
-  const rank = catalog.skills.findIndex((s) => s.id === id) + 1;
-  const skill = catalog.skills[rank - 1];
-  if (!skill) notFound();
-  // Only the examples this skill actually has a design for.
-  const examples = catalog.examples.filter((e) => catalog.output(e.id, skill.id));
-  if (examples.length === 0) notFound();
+  const skill = catalog.skill(id);
+  if (!skill || catalog.examples.length === 0) notFound();
+  // Only the examples this skill has a design for. With none yet, show the
+  // first example with an empty frame rather than hiding the page.
+  const withDesigns = catalog.examples.filter((e) => catalog.output(e.id, skill.id));
+  const examples = withDesigns.length > 0 ? withDesigns : catalog.examples.slice(0, 1);
   const focus = examples.find((e) => e.id === exampleParam) ?? examples[0];
+  const commands = catalog.commands(skill.id);
+  const activeCommand = commands.find((c) => c.command === commandParam) ?? commands[0];
+  const commandPair = activeCommand ? catalog.commandPair(focus.id, skill.id, activeCommand.command) : null;
   const before = catalog.before(focus.id, skill.id);
   const after = catalog.output(focus.id, skill.id);
   const fullSize = after?.live ?? (after ? `/o/${skill.id}/${focus.id}` : null);
@@ -65,7 +68,7 @@ export default async function SkillPage({
             <div className="print !px-5 !py-4 text-ink">
               <div className="pb-3 border-b border-line">
                 <div className="label text-ink-3 mb-2">Published by</div>
-                <Publisher name={skill.author} logo={skill.authorLogo} verified={skill.verified} size="lg" className="text-[17px]" />
+                <Publisher name={skill.author} logo={skill.authorLogo} verified={skill.verified} href={skill.authorUrl} size="lg" className="text-[17px]" />
                 {skill.verified && skill.sourceRepo && (
                   <p className="mt-2 text-[12px] leading-snug text-ink-3">
                     Verified publisher. Imported from {skill.sourceRepo.split("/")[0]}&rsquo;s official GitHub repository.
@@ -78,7 +81,19 @@ export default async function SkillPage({
                   {skill.stars !== null && <Stat label="GitHub stars" value={compact(skill.stars)} />}
                 </div>
               )}
-              <Row k="Version" v={skill.sourceCommit ? <span className="font-mono">{skill.sourceCommit.slice(0, 7)}</span> : `v${skill.version}`} />
+              <Row
+                k="Version"
+                v={
+                  skill.sourceCommit && skill.version === skill.sourceCommit.slice(0, 7) ? (
+                    <span className="font-mono">{skill.version}</span>
+                  ) : (
+                    <>
+                      {skill.version}
+                      {skill.sourceCommit && <span className="font-mono text-ink-3"> · {skill.sourceCommit.slice(0, 7)}</span>}
+                    </>
+                  )
+                }
+              />
               <Row k="Updated" v={skill.updated} />
               {skill.license && <Row k="License" v={skill.license.replace(/^Complete terms in /, "See ")} />}
               {skill.sourceUrl && (
@@ -136,6 +151,56 @@ export default async function SkillPage({
             </div>
             )}
           </section>
+
+          {activeCommand && commandPair && (
+            <section className="flex flex-col gap-5 border-t border-white/25 pt-10" aria-labelledby="commands">
+              <div className="flex flex-col gap-2">
+                <h2 id="commands" className="font-display text-[30px] md:text-[36px] leading-tight tracking-[-0.01em]">
+                  Commands
+                </h2>
+                <p className="text-white/80 text-[15px] max-w-[560px]">
+                  {skill.name} also changes designs that already exist. Each command starts from the plain design on the left.
+                </p>
+              </div>
+              <nav className="flex flex-wrap gap-2" aria-label="Commands">
+                {commands.map((c) => (
+                  <Link
+                    key={c.command}
+                    href={`/s/${skill.id}?example=${focus.id}&command=${c.command}#commands`}
+                    scroll={false}
+                    aria-current={c.command === activeCommand.command ? "true" : undefined}
+                    className={`h-9 px-3 inline-flex items-center rounded-[3px] font-mono text-[13px] border ${
+                      c.command === activeCommand.command ? "bg-white text-ink border-white" : "border-white/45 text-white hover:bg-white/10"
+                    }`}
+                  >
+                    /{c.command}
+                  </Link>
+                ))}
+              </nav>
+              <p className="text-white/85 text-[15px]">{activeCommand.description}.</p>
+              <div className="grid gap-6 md:gap-8 grid-cols-1 md:grid-cols-2">
+                <figure className="flex flex-col gap-3">
+                  <div className="print">
+                    <OutputFrame src={commandPair.base?.poster ?? null} title="Plain design" />
+                  </div>
+                  <figcaption className="label text-white/75">Starting design · no skill</figcaption>
+                </figure>
+                <figure className="flex flex-col gap-3">
+                  <div className="print">
+                    <OutputFrame src={commandPair.result?.poster ?? null} title={`After /${activeCommand.command}`} />
+                  </div>
+                  <figcaption className="label text-white flex justify-between gap-3">
+                    <span>After /{activeCommand.command}</span>
+                    {commandPair.result?.live && (
+                      <a href={commandPair.result.live} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
+                        Open live design ↗
+                      </a>
+                    )}
+                  </figcaption>
+                </figure>
+              </div>
+            </section>
+          )}
         </div>
       </div>
 

@@ -3,6 +3,7 @@ export function Publisher({
   name,
   logo,
   verified,
+  href,
   size = "md",
   onDark = false,
   className = "",
@@ -10,14 +11,20 @@ export function Publisher({
   name: string;
   logo: string | null;
   verified: boolean;
+  /** Link to the publisher: its website, or its GitHub account. */
+  href?: string | null;
   size?: "md" | "lg";
   /** On the green mat: light text, white ring around the logo. */
   onDark?: boolean;
   className?: string;
 }) {
   const logoSize = size === "lg" ? 28 : 20;
+  const Tag = href ? "a" : "span";
   return (
-    <span className={`inline-flex items-center gap-2 min-w-0 ${className}`}>
+    <Tag
+      {...(href ? { href, target: "_blank", rel: "noreferrer", title: name } : {})}
+      className={`inline-flex items-center gap-2 min-w-0 ${href ? "hover:underline underline-offset-4" : ""} ${className}`}
+    >
       {logo && (
         // eslint-disable-next-line @next/next/no-img-element -- publisher avatar from GitHub
         <img
@@ -31,7 +38,7 @@ export function Publisher({
       )}
       <span className="truncate font-medium">{name}</span>
       {verified && <VerifiedSeal size={size === "lg" ? 18 : 16} />}
-    </span>
+    </Tag>
   );
 }
 

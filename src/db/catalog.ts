@@ -1,7 +1,7 @@
 import "server-only";
 import { BASE_RATING, skills as mockSkills } from "@/data/skills";
 import type { Style } from "@/lib/style";
-import { getAllCurrentRuns, getExamples, getPublishers, getSkills, runFileUrl } from "./queries";
+import { getAllCurrentRuns, getBaseRuns, getExamples, getPublishers, getSkillCommands, getSkills, runFileUrl } from "./queries";
 import { isVerified } from "./schema";
 
 /** A skill as the public pages show it. */
@@ -10,8 +10,10 @@ export interface CatalogSkill {
   name: string;
   author: string;
   verified: boolean;
-  /** Publisher's logo: its GitHub account avatar. Null for hand-added skills. */
+  /** Publisher's own logo, else its GitHub avatar. Null for hand-added skills. */
   authorLogo: string | null;
+  /** Where the publisher's name links: its own website, else its GitHub account. */
+  authorUrl: string | null;
   category: string;
   version: string;
   updated: string;
@@ -28,6 +30,8 @@ export interface CatalogSkill {
   rating: number;
   /** Mock style tokens, only on the placeholder skills. */
   style: Style | null;
+  /** When it was added, in ms. */
+  createdAt: number;
   /** True when at least one real design has been uploaded for it. */
   hasDesigns: boolean;
 }
@@ -45,9 +49,15 @@ export interface Output {
 }
 
 export interface Catalog {
-  /** Skills that have at least one design, real ones first, then by rating. */
+  /** All skills: the ones you added first, in the order added, then the mock skills. */
   skills: CatalogSkill[];
   examples: CatalogExample[];
+  /** Any skill by ID, including ones with no designs yet (their page shows empty frames). */
+  skill(id: string): CatalogSkill | undefined;
+  /** Commands a skill showcases, e.g. Impeccable's /polish, in order. */
+  commands(skillId: string): { command: string; description: string }[];
+  /** One command on one example: the plain design it started from, and the result. */
+  commandPair(exampleId: string, skillId: string, command: string): { base: Output | null; result: Output | null };
   /** A skill's design for one example. */
   output(exampleId: string, skillId: string): Output | null;
   /**
@@ -80,14 +90,30 @@ function relative(date: Date): string {
 }
 
 export async function getCatalog(): Promise<Catalog> {
-  const [skillRows, exampleRows, publisherRows, runRows] = await Promise.all([getSkills(), getExamples(), getPublishers(), getAllCurrentRuns()]);
+  const [skillRows, exampleRows, publisherRows, runRows, commandRows, baseRows] = await Promise.all([
+    getSkills(),
+    getExamples(),
+    getPublishers(),
+    getAllCurrentRuns(),
+    getSkillCommands(),
+    getBaseRuns(),
+  ]);
 
-  // Newest current run per slot wins when several models have one.
+  // Newest current run per slot wins when several models have one. Command
+  // runs are kept apart from the prompt-made designs.
   const runs = new Map<string, string>();
+  const commandRuns = new Map<string, { hash: string; baseRunId: string | null }>();
   for (const run of runRows) {
+    if (run.command) {
+      const key = `${run.exampleId}:${run.skillId}:${run.command}`;
+      if (!commandRuns.has(key)) commandRuns.set(key, { hash: run.hash, baseRunId: run.baseRunId });
+      continue;
+    }
     const key = `${run.exampleId}:${run.skillId ?? ""}`;
     if (!runs.has(key)) runs.set(key, run.hash);
   }
+  const baseHashById = new Map(baseRows.map((r) => [r.id, r.hash]));
+  const real = (hash: string): Output => ({ poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html") });
   const withDesigns = new Set(runRows.map((r) => r.skillId).filter(Boolean));
   const publisherById = new Map(publisherRows.map((p) => [p.id, p]));
 
@@ -99,7 +125,9 @@ export async function getCatalog(): Promise<Catalog> {
         name: s.name,
         author: publisher?.name ?? s.author,
         verified: isVerified(s, publisher),
-        authorLogo: publisher?.githubOwner ? `https://github.com/${publisher.githubOwner}.png?size=64` : null,
+        authorLogo: publisher?.logoUrl ?? (publisher?.githubOwner ? `https://github.com/${publisher.githubOwner}.png?size=64` : null),
+        authorUrl: publisher?.url ?? (publisher?.githubOwner ? `https://github.com/${publisher.githubOwner}` : null),
+        createdAt: new Date(s.createdAt).getTime(),
         category: s.category,
         version: s.version,
         // Cached rows come back through JSON, so dates arrive as strings.
@@ -118,11 +146,12 @@ export async function getCatalog(): Promise<Catalog> {
         hasDesigns: withDesigns.has(s.id),
       };
     })
-    .sort((a, b) => Number(b.hasDesigns) - Number(a.hasDesigns) || b.lift - a.lift);
+    // Skills you added come first, oldest first; the placeholder mock skills follow.
+    .sort((a, b) => Number(MOCK_IDS.has(a.id)) - Number(MOCK_IDS.has(b.id)) || (MOCK_IDS.has(a.id) ? b.lift - a.lift : a.createdAt - b.createdAt));
 
   function find(exampleId: string, skillId?: string): Output | null {
     const hash = runs.get(`${exampleId}:${skillId ?? ""}`);
-    if (hash) return { poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html") };
+    if (hash) return real(hash);
     const poster = mockPoster(exampleId, skillId);
     return poster ? { poster, live: null } : null;
   }
@@ -130,9 +159,18 @@ export async function getCatalog(): Promise<Catalog> {
   const examples = exampleRows.map((e) => ({ id: e.id, label: e.label }));
 
   return {
-    // A skill with nothing to show stays off the public site until it has a design.
-    skills: skills.filter((s) => examples.some((e) => find(e.id, s.id))),
+    // Every skill is listed; one without designs shows a grey placeholder.
+    skills,
     examples,
+    skill: (id) => skills.find((s) => s.id === id),
+    commands: (skillId) => commandRows.filter((c) => c.skillId === skillId).map((c) => ({ command: c.command, description: c.description })),
+    commandPair(exampleId, skillId, command) {
+      const run = commandRuns.get(`${exampleId}:${skillId}:${command}`);
+      const baseHash = run?.baseRunId ? baseHashById.get(run.baseRunId) : undefined;
+      // Until a result is uploaded, both sides stay placeholders.
+      if (!run) return { base: null, result: null };
+      return { base: baseHash ? real(baseHash) : find(exampleId), result: real(run.hash) };
+    },
     output: (exampleId, skillId) => find(exampleId, skillId),
     before(exampleId, skillId) {
       if (!runs.has(`${exampleId}:${skillId}`)) {

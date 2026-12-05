@@ -18,10 +18,15 @@ export type SkillSource = {
   /** Last commit that touched the folder. Pinning to it makes the import reproducible. */
   commit: string;
   commitAt: Date;
+  /** Top-level entries, e.g. ["LICENSE.txt", "SKILL.md", "reference/"]. */
   files: string[];
+  /** Every file in the folder, recursively, with git's blob hash. */
+  tree: SkillTreeFile[];
   skillMd: string;
   frontmatter: Record<string, string>;
 };
+
+export type SkillTreeFile = { path: string; sha: string; size: number };
 
 type Location = { owner: string; repo: string; ref?: string; path?: string; skillName?: string };
 
@@ -99,12 +104,18 @@ export async function fetchSkill(raw: string): Promise<SkillSource> {
   if (commits.length === 0) throw new Error("That folder has no commits on this branch.");
   const commit = commits[0].sha;
 
-  const listing = await gh<{ name: string; type: string }[] | { type: string }>(
-    `/repos/${owner}/${repo}/contents/${path}?ref=${commit}`,
+  // The whole folder in one call: "<commit>:<path>" names the folder's tree at that commit.
+  const treeRes = await gh<{ truncated: boolean; tree: { path: string; type: string; sha: string; size?: number }[] } | { type?: string }>(
+    `/repos/${owner}/${repo}/git/trees/${commit}${path ? `:${encodeURIComponent(path).replace(/%2F/g, "/")}` : ""}?recursive=1`,
   );
-  if (!Array.isArray(listing)) throw new Error("That link points to a file. Link to the skill's folder.");
-  const files = listing.map((f) => (f.type === "dir" ? `${f.name}/` : f.name)).sort();
-  if (!files.includes("SKILL.md")) throw new Error("That folder has no SKILL.md.");
+  if (!("tree" in treeRes)) throw new Error("That link points to a file. Link to the skill's folder.");
+  if (treeRes.truncated) throw new Error("That folder is too large to import.");
+  const tree = treeRes.tree
+    .filter((t) => t.type === "blob")
+    .map((t) => ({ path: t.path, sha: t.sha, size: t.size ?? 0 }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  if (!tree.some((t) => t.path === "SKILL.md")) throw new Error("That folder has no SKILL.md.");
+  const files = [...new Set(tree.map((t) => (t.path.includes("/") ? `${t.path.split("/")[0]}/` : t.path)))].sort();
 
   const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${commit}/${path ? `${path}/` : ""}SKILL.md`;
   const res = await fetch(rawUrl, { cache: "no-store" });
@@ -118,7 +129,16 @@ export async function fetchSkill(raw: string): Promise<SkillSource> {
     commit,
     commitAt: new Date(commits[0].commit.committer.date),
     files,
+    tree,
     skillMd,
     frontmatter: parseFrontmatter(skillMd),
   };
+}
+
+/** Download one file of a skill folder at its pinned commit. */
+export async function downloadSkillFile(source: Pick<SkillSource, "owner" | "repo" | "commit" | "path">, file: string): Promise<Uint8Array> {
+  const url = `https://raw.githubusercontent.com/${source.owner}/${source.repo}/${source.commit}/${source.path ? `${source.path}/` : ""}${file}`;
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Couldn't download ${file} (${res.status}).`);
+  return new Uint8Array(await res.arrayBuffer());
 }

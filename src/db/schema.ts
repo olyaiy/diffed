@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Style } from "@/lib/style";
 
 /**
@@ -12,6 +12,8 @@ export const publishers = pgTable("publishers", {
   /** GitHub user or org that owns the publisher's repos, e.g. "anthropics". */
   githubOwner: text().unique(),
   url: text(),
+  /** Publisher's own logo. Falls back to the GitHub avatar of `githubOwner`. */
+  logoUrl: text(),
   verified: boolean().notNull().default(false),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
@@ -50,7 +52,49 @@ export const skills = pgTable("skills", {
   /** Mock preview tokens used by the current UI. Drop once real outputs replace them. */
   style: jsonb().$type<Style>(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /** When the skill was added. Real skills are listed in this order. */
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Every file in a skill's folder, per imported commit, so a design can always
+ * be traced to the exact files that made it. Contents live in R2 under
+ * skill-files/<blobSha>, keyed by git's own blob hash, so identical files
+ * across commits and skills are stored once.
+ */
+export const skillFiles = pgTable(
+  "skill_files",
+  {
+    skillId: text()
+      .notNull()
+      .references(() => skills.id, { onDelete: "cascade" }),
+    commit: text().notNull(),
+    /** Path inside the skill folder, e.g. "reference/polish.md". */
+    path: text().notNull(),
+    blobSha: text().notNull(),
+    size: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.skillId, t.commit, t.path] })],
+);
+
+/**
+ * Commands a skill offers that change an existing design, e.g. Impeccable's
+ * /polish or /bolder. Each one is shown on the skill's page as the plain
+ * design next to the same design after running the command.
+ */
+export const skillCommands = pgTable(
+  "skill_commands",
+  {
+    skillId: text()
+      .notNull()
+      .references(() => skills.id, { onDelete: "cascade" }),
+    /** As typed, without the slash, e.g. "bolder". */
+    command: text().notNull(),
+    description: text().notNull(),
+    position: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.skillId, t.command] })],
+);
 
 /** A page every skill is asked to make. Each skill gets one current run per example. */
 export const examples = pgTable("examples", {
@@ -79,15 +123,19 @@ export const runs = pgTable(
     /** Null is the plain run, made with no skill. */
     skillId: text().references(() => skills.id, { onDelete: "cascade" }),
     skillVersion: text(),
+    /** Null for a design made from the example's prompt; otherwise the command run on `baseRunId`. */
+    command: text(),
+    /** The design a command started from (the plain design at upload time). */
+    baseRunId: uuid().references((): AnyPgColumn => runs.id, { onDelete: "set null" }),
     model: text().notNull(),
     hash: text().notNull().unique(),
     isCurrent: boolean().notNull().default(true),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    // At most one current run per example, skill (plain included) and model.
+    // At most one current run per example, skill (plain included), command and model.
     uniqueIndex("runs_one_current")
-      .on(t.exampleId, sql`coalesce(${t.skillId}, '')`, t.model)
+      .on(t.exampleId, sql`coalesce(${t.skillId}, '')`, sql`coalesce(${t.command}, '')`, t.model)
       .where(sql`${t.isCurrent}`),
     index("runs_skill_idx").on(t.skillId),
   ],
@@ -96,6 +144,8 @@ export const runs = pgTable(
 export type PublisherRow = typeof publishers.$inferSelect;
 export type SkillRow = typeof skills.$inferSelect;
 export type ExampleRow = typeof examples.$inferSelect;
+export type SkillFileRow = typeof skillFiles.$inferSelect;
+export type SkillCommandRow = typeof skillCommands.$inferSelect;
 export type RunRow = typeof runs.$inferSelect;
 
 /** Verified means: the skill was read from a repo the verified publisher owns. */

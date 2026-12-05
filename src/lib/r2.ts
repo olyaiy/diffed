@@ -71,3 +71,59 @@ export async function deleteRunFiles(hashes: string[]) {
     }
   }
 }
+
+// ---- Skill files ----
+
+const EXT_TYPES: Record<string, string> = {
+  md: "text/markdown; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  ts: "text/plain; charset=utf-8",
+  py: "text/plain; charset=utf-8",
+  sh: "text/plain; charset=utf-8",
+  html: "text/plain; charset=utf-8", // shown as source, never rendered from the bucket
+  css: "text/css; charset=utf-8",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
+
+export function skillFileType(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  if (!path.includes(".") || !(ext in EXT_TYPES)) return path.includes(".") ? "application/octet-stream" : "text/plain; charset=utf-8";
+  return EXT_TYPES[ext];
+}
+
+/** Skill files are keyed by git's blob hash, so each distinct file is stored once and never changes. */
+export async function putSkillFile(blobSha: string, body: Uint8Array, contentType: string) {
+  const { client, bucket } = r2();
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: `skill-files/${blobSha}`,
+      Body: body,
+      ContentType: contentType,
+      CacheControl: "public, max-age=31536000, immutable",
+    }),
+  );
+}
+
+export async function skillFileExists(blobSha: string): Promise<boolean> {
+  const { client, bucket } = r2();
+  try {
+    await client.send(new HeadObjectCommand({ Bucket: bucket, Key: `skill-files/${blobSha}` }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Any other public, never-changing file, e.g. a publisher's logo. */
+export async function putPublicFile(key: string, body: Uint8Array, contentType: string) {
+  const { client, bucket } = r2();
+  await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, CacheControl: "public, max-age=31536000, immutable" }));
+}

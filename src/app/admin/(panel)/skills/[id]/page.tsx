@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, desc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
 import { writerDb } from "@/db/admin";
 import { mockPoster } from "@/db/catalog";
-import { runFileUrl } from "@/db/queries";
-import { examples, isVerified, publishers, runs, skills, type PublisherRow, type RunRow, type SkillRow } from "@/db/schema";
+import { runFileUrl, skillFileUrl } from "@/db/queries";
+import { examples, isVerified, publishers, runs, skillCommands, skillFiles, skills, type PublisherRow, type RunRow, type SkillFileRow, type SkillRow } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin/auth";
-import { deleteRun, setCurrentRun } from "../../../actions";
+import { deleteRun, removeCommand, setCurrentRun } from "../../../actions";
+import { AddCommandForm } from "../../../_components/add-command-form";
 import { DeleteSkillForm } from "../../../_components/delete-skill-form";
 import { SkillForm } from "../../../_components/skill-form";
 import { StatsForm } from "../../../_components/stats-form";
@@ -28,7 +29,17 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
       .orderBy(desc(runs.createdAt)),
   ]);
   if (!skill) notFound();
-  const [publisher] = skill.publisherId ? await db.select().from(publishers).where(eq(publishers.id, skill.publisherId)) : [];
+  const [[publisher], files, commands] = await Promise.all([
+    skill.publisherId ? db.select().from(publishers).where(eq(publishers.id, skill.publisherId)) : Promise.resolve([]),
+    skill.sourceCommit
+      ? db
+          .select()
+          .from(skillFiles)
+          .where(and(eq(skillFiles.skillId, skill.id), eq(skillFiles.commit, skill.sourceCommit)))
+          .orderBy(asc(skillFiles.path))
+      : Promise.resolve([]),
+    db.select().from(skillCommands).where(eq(skillCommands.skillId, skill.id)).orderBy(asc(skillCommands.position)),
+  ]);
 
   return (
     <div className="grid gap-12">
@@ -44,7 +55,7 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
         </div>
       </div>
 
-      <Source skill={skill} publisher={publisher} />
+      <Source skill={skill} publisher={publisher} files={files} />
 
       <section className="grid gap-3" aria-labelledby="numbers">
         <div>
@@ -92,7 +103,7 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
                 <Slot
                   title="After"
                   note={`With ${skill.name}.`}
-                  runs={forExample.filter((r) => r.skillId === skill.id)}
+                  runs={forExample.filter((r) => r.skillId === skill.id && r.command === null)}
                   exampleId={example.id}
                   skillId={skill.id}
                   placeholder={mockPoster(example.id, skill.id)}
@@ -103,6 +114,78 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
             </div>
           );
         })}
+      </section>
+
+      <section className="grid gap-5" aria-labelledby="commands">
+        <div>
+          <h2 id="commands" className="text-[18px] font-semibold">
+            Commands
+          </h2>
+          <p className="mt-1 text-ink-2 max-w-[70ch]">
+            For skills with commands that change an existing design, like /polish. Each one is shown as the plain design next to
+            the same design after the command. Upload the result here; the plain design it started from is recorded with it.
+          </p>
+        </div>
+        {commands.map((c) => (
+          <details key={c.command} className="border border-line bg-white">
+            <summary className="flex cursor-pointer items-baseline justify-between gap-3 px-4 py-2.5">
+              <span>
+                <span className="font-mono font-semibold">/{c.command}</span>
+                <span className="ml-3 text-[13px] text-ink-3">{c.description}</span>
+              </span>
+              <span className="text-[12px] text-ink-3">
+                {exampleRows.filter((e) => runRows.some((r) => r.exampleId === e.id && r.skillId === skill.id && r.command === c.command && r.isCurrent)).length}{" "}
+                / {exampleRows.length} uploaded
+              </span>
+            </summary>
+            <div className="grid gap-0 border-t border-line">
+              {exampleRows.map((example) => {
+                const base = runRows.find((r) => r.exampleId === example.id && r.skillId === null && r.isCurrent);
+                return (
+                  <div key={example.id} className="grid md:grid-cols-2 border-b border-line last:border-0">
+                    <div className="grid content-start gap-2 p-4">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="label text-ink">Starts from</span>
+                        <span className="text-[12px] text-ink-3">
+                          {example.label} · plain design
+                        </span>
+                      </div>
+                      {base ? (
+                        <div className="border border-line overflow-hidden" style={{ aspectRatio: `${example.viewportWidth} / ${example.viewportHeight}` }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element -- poster lives on the R2 origin */}
+                          <img src={runFileUrl(base.hash, "poster.jpg")} alt="Plain design" className="w-full h-full object-cover object-top" loading="lazy" />
+                        </div>
+                      ) : (
+                        <div className="grid place-items-center border border-dashed border-line bg-ground text-[13px] text-ink-3" style={{ aspectRatio: `${example.viewportWidth} / ${example.viewportHeight}` }}>
+                          No plain design for this example yet
+                        </div>
+                      )}
+                    </div>
+                    <Slot
+                      title={`After /${c.command}`}
+                      note={example.label}
+                      runs={runRows.filter((r) => r.exampleId === example.id && r.skillId === skill.id && r.command === c.command)}
+                      exampleId={example.id}
+                      skillId={skill.id}
+                      command={c.command}
+                      placeholder={null}
+                      aspect={`${example.viewportWidth} / ${example.viewportHeight}`}
+                      divider
+                    />
+                  </div>
+                );
+              })}
+              <form action={removeCommand} className="flex justify-end px-4 py-2.5">
+                <input type="hidden" name="skillId" value={skill.id} />
+                <input type="hidden" name="command" value={c.command} />
+                <button type="submit" className={buttonQuiet}>
+                  Remove /{c.command} from this skill
+                </button>
+              </form>
+            </div>
+          </details>
+        ))}
+        <AddCommandForm skillId={skill.id} />
       </section>
 
       <section className="grid gap-5 max-w-[860px]" aria-labelledby="details">
@@ -122,7 +205,7 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
   );
 }
 
-function Source({ skill, publisher }: { skill: SkillRow; publisher?: PublisherRow }) {
+function Source({ skill, publisher, files }: { skill: SkillRow; publisher?: PublisherRow; files: SkillFileRow[] }) {
   const verified = isVerified(skill, publisher);
   const rows: [string, React.ReactNode][] = [
     [
@@ -156,7 +239,28 @@ function Source({ skill, publisher }: { skill: SkillRow; publisher?: PublisherRo
           {skill.sourceCommitAt ? <span className="font-sans text-ink-3"> on {skill.sourceCommitAt.toISOString().slice(0, 10)}</span> : null}
         </span>,
       ],
-      ["Files", skill.sourceFiles?.join(", ") ?? ""],
+      [
+        "Files",
+        files.length > 0 ? (
+          <details key="files">
+            <summary className="cursor-pointer">
+              {files.length} files, {formatBytes(files.reduce((n, f) => n + f.size, 0))}, stored
+            </summary>
+            <ul className="mt-2 grid gap-0.5 font-mono text-[12px]">
+              {files.map((f) => (
+                <li key={f.path} className="flex justify-between gap-4">
+                  <a href={skillFileUrl(f.blobSha)} target="_blank" rel="noreferrer" className="text-ink-2 hover:text-accent truncate">
+                    {f.path}
+                  </a>
+                  <span className="text-ink-3 flex-none">{formatBytes(f.size)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : (
+          <span className="text-ink-3">{skill.sourceFiles?.join(", ") ?? ""} (names only, not stored)</span>
+        ),
+      ],
       ["License", skill.license ?? <span className="text-ink-3">Not stated</span>],
     );
   } else if (skill.sourceUrl) {
@@ -193,6 +297,7 @@ function Slot({
   skillId,
   aspect,
   placeholder,
+  command,
   divider = false,
 }: {
   title: string;
@@ -203,11 +308,12 @@ function Slot({
   aspect: string;
   /** Mock screenshot shown for reference until a real design is uploaded. */
   placeholder: string | null;
+  command?: string;
   divider?: boolean;
 }) {
   const current = slotRuns.find((r) => r.isCurrent);
   const history = slotRuns.filter((r) => r !== current);
-  const idPrefix = `${exampleId}-${skillId}`;
+  const idPrefix = `${exampleId}-${skillId}${command ? `-${command}` : ""}`;
 
   return (
     <div className={`grid content-start gap-3 p-4 ${divider ? "border-t md:border-t-0 md:border-l border-line" : ""}`}>
@@ -248,7 +354,7 @@ function Slot({
 
       <details className="group">
         <summary className="cursor-pointer text-[13px] text-ink-2 hover:text-ink">{current ? "Replace design" : "Upload design"}</summary>
-        <UploadRunForm exampleId={exampleId} skillId={skillId} idPrefix={idPrefix} />
+        <UploadRunForm exampleId={exampleId} skillId={skillId} command={command} idPrefix={idPrefix} />
       </details>
 
       {history.length > 0 && (
@@ -288,4 +394,10 @@ function Slot({
       )}
     </div>
   );
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }

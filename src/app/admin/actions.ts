@@ -1,19 +1,20 @@
 "use server";
 
 import { createHash } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { writerDb } from "@/db/admin";
 import { CATALOG_TAG } from "@/db/queries";
 import { insertCurrentRun, makeRunCurrent } from "@/db/runs";
-import { examples, publishers, runs, skills } from "@/db/schema";
+import { examples, publishers, runs, skillCommands, skillFiles, skills } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createSessionToken, passwordMatches, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/admin/session";
 import { deleteRunFiles, putRunFile } from "@/lib/r2";
 import { fetchSkill } from "@/lib/skills/github";
 import { fetchStats } from "@/lib/skills/stats";
+import { storeSkillFiles } from "@/lib/skills/store";
 
 export type FormState = { error?: string; ok?: string };
 
@@ -138,14 +139,21 @@ export async function importSkill(_prev: FormState, form: FormData): Promise<For
       .returning();
   }
 
+  let fileRows;
+  try {
+    fileRows = await storeSkillFiles(id, source);
+  } catch (err) {
+    return { error: `Couldn't copy the skill's files: ${err instanceof Error ? err.message : "unknown error"}` };
+  }
   const stats = await fetchStats(`${source.owner}/${source.repo}`, id);
-  await db.insert(skills).values({
+  const insertSkill = db.insert(skills).values({
     id,
     // "frontend-design" reads as "Frontend Design"; the ID keeps the slug.
     name: (fm.name || id).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
     author: publisher.name,
     category,
-    version: source.commit.slice(0, 7),
+    // The skill's own version when its header has one, otherwise the commit.
+    version: fm.version || source.commit.slice(0, 7),
     description: fm.description,
     sourceUrl: `https://github.com/${source.owner}/${source.repo}/tree/${source.commit}/${source.path}`,
     skillMd: source.skillMd,
@@ -160,6 +168,7 @@ export async function importSkill(_prev: FormState, form: FormData): Promise<For
     installs: stats.installs,
     statsUpdatedAt: new Date(),
   });
+  await db.batch([insertSkill, db.insert(skillFiles).values(fileRows)]);
 
   refreshSite();
   redirect(`/admin/skills/${id}`);
@@ -226,6 +235,7 @@ export async function uploadRun(_prev: FormState, form: FormData): Promise<FormS
   const skillParam = text(form, "skillId");
   const skillId = skillParam === "plain" ? null : skillParam;
   const model = text(form, "model");
+  const command = text(form, "command") || null;
   const html = form.get("html");
   const poster = form.get("poster");
 
@@ -240,6 +250,7 @@ export async function uploadRun(_prev: FormState, form: FormData): Promise<FormS
   const db = writerDb();
   const [example] = await db.select().from(examples).where(eq(examples.id, exampleId));
   if (!example) return { error: "That example doesn't exist." };
+  if (command && !skillId) return { error: "A command design must belong to a skill." };
   let skillVersion: string | null = null;
   if (skillId) {
     const [skill] = await db.select().from(skills).where(eq(skills.id, skillId));
@@ -256,10 +267,47 @@ export async function uploadRun(_prev: FormState, form: FormData): Promise<FormS
     putRunFile(hash, "index.html", htmlBytes),
     putRunFile(hash, "poster.jpg", new Uint8Array(await poster.arrayBuffer()), poster.type),
   ]);
-  await insertCurrentRun(db, { exampleId, skillId, skillVersion, model, hash });
+  // A command changes an existing design; record the plain design it started from.
+  let baseRunId: string | null = null;
+  if (command) {
+    const [base] = await db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(and(eq(runs.exampleId, exampleId), isNull(runs.skillId), isNull(runs.command), eq(runs.isCurrent, true)))
+      .orderBy(desc(runs.createdAt))
+      .limit(1);
+    baseRunId = base?.id ?? null;
+  }
+  await insertCurrentRun(db, { exampleId, skillId, skillVersion, model, hash, command, baseRunId });
 
   refreshSite();
   return { ok: "Uploaded and made current." };
+}
+
+// ---- Commands ----
+
+export async function addCommand(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const skillId = text(form, "skillId");
+  const command = text(form, "command").replace(/^\//, "").toLowerCase();
+  const description = text(form, "description");
+  if (!SLUG.test(command)) return { error: "Commands are lowercase words, like polish or bolder." };
+  if (!description) return { error: "Say in a few words what the command does." };
+  const db = writerDb();
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(skillCommands).where(eq(skillCommands.skillId, skillId));
+  const inserted = await db.insert(skillCommands).values({ skillId, command, description, position: n }).onConflictDoNothing().returning();
+  if (inserted.length === 0) return { error: `/${command} is already listed.` };
+  refreshSite();
+  return { ok: `Added /${command}.` };
+}
+
+/** Removes the command from the page. Designs already uploaded for it stay in history. */
+export async function removeCommand(form: FormData): Promise<void> {
+  await requireAdmin();
+  await writerDb()
+    .delete(skillCommands)
+    .where(and(eq(skillCommands.skillId, text(form, "skillId")), eq(skillCommands.command, text(form, "command"))));
+  refreshSite();
 }
 
 export async function setCurrentRun(form: FormData): Promise<void> {

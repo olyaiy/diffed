@@ -6,7 +6,7 @@ import { buttonPrimary, input } from "./styles";
 import { Message, Submit } from "./ui";
 
 /** Replace one slot's design by uploading a built index.html and a poster. */
-export function UploadRunForm({ exampleId, skillId, idPrefix }: { exampleId: string; skillId: string; idPrefix: string }) {
+export function UploadRunForm({ exampleId, skillId, command, idPrefix }: { exampleId: string; skillId: string; command?: string; idPrefix: string }) {
   const [state, action] = useActionState<FormState, FormData>(uploadRun, {});
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -18,6 +18,7 @@ export function UploadRunForm({ exampleId, skillId, idPrefix }: { exampleId: str
     <form ref={formRef} action={action} className="grid gap-3 pt-3">
       <input type="hidden" name="exampleId" value={exampleId} />
       <input type="hidden" name="skillId" value={skillId} />
+      {command && <input type="hidden" name="command" value={command} />}
       <label className="grid gap-1 text-[12px] text-ink-2" htmlFor={`${idPrefix}-html`}>
         Design (index.html, self-contained)
         <input id={`${idPrefix}-html`} name="html" type="file" accept=".html,text/html" required className="text-[12px]" />
