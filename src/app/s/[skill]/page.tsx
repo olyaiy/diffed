@@ -19,12 +19,15 @@ export default async function SkillPage({
   const catalog = await getCatalog();
   const skill = catalog.skill(id);
   if (!skill || catalog.examples.length === 0) notFound();
-  // Only the examples this skill has a design for. With none yet, show the
-  // first example with an empty frame rather than hiding the page.
-  const withDesigns = catalog.examples.filter((e) => catalog.output(e.id, skill.id));
+  // Only the examples this skill has a design for, counting command results,
+  // since some skills (like unslop) only change existing designs. With none
+  // yet, show the first example with an empty frame rather than hiding the page.
+  const commands = catalog.commands(skill.id);
+  const withDesigns = catalog.examples.filter(
+    (e) => catalog.output(e.id, skill.id) || commands.some((c) => catalog.commandPair(e.id, skill.id, c.command).result),
+  );
   const examples = withDesigns.length > 0 ? withDesigns : catalog.examples.slice(0, 1);
   const focus = examples.find((e) => e.id === exampleParam) ?? examples[0];
-  const commands = catalog.commands(skill.id);
   const activeCommand = commands.find((c) => c.command === commandParam) ?? commands[0];
   const commandPair = activeCommand ? catalog.commandPair(focus.id, skill.id, activeCommand.command) : null;
   const before = catalog.before(focus.id, skill.id);
