@@ -8,17 +8,15 @@ import { redirect } from "next/navigation";
 import { writerDb } from "@/db/admin";
 import { CATALOG_TAG } from "@/db/queries";
 import { insertCurrentRun, makeRunCurrent } from "@/db/runs";
-import { examples, publishers, runs, skillCommands, skillFiles, skills } from "@/db/schema";
+import { examples, runs, skillCommands, skills } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createSessionToken, passwordMatches, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/admin/session";
 import { deleteRunFiles, putRunFile } from "@/lib/r2";
-import { fetchSkill } from "@/lib/skills/github";
 import { fetchStats } from "@/lib/skills/stats";
-import { storeSkillFiles } from "@/lib/skills/store";
+import { CATEGORIES, importSkillFromGitHub, type Category } from "@/lib/skills/import";
 
 export type FormState = { error?: string; ok?: string };
 
-const CATEGORIES = ["Layout", "Typography", "Theme", "Style"] as const;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_HTML = 8 * 1024 * 1024;
 const MAX_POSTER = 4 * 1024 * 1024;
@@ -110,65 +108,12 @@ export async function saveSkill(_prev: FormState, form: FormData): Promise<FormS
 export async function importSkill(_prev: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
 
-  const category = text(form, "category") as (typeof CATEGORIES)[number];
-  if (!CATEGORIES.includes(category)) return { error: "Pick a category." };
-
-  let source;
+  let id;
   try {
-    source = await fetchSkill(text(form, "url"));
+    id = await importSkillFromGitHub(writerDb(), text(form, "url"), text(form, "category") as Category, text(form, "id") || undefined);
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Couldn't read that skill." };
   }
-
-  const fm = source.frontmatter;
-  const id = text(form, "id") || fm.name || source.path.split("/").pop() || "";
-  if (!SLUG.test(id)) return { error: `"${id}" can't be used as an ID. Enter one by hand, like frontend-design.` };
-  if (!fm.description) return { error: "That SKILL.md has no description in its header." };
-
-  const db = writerDb();
-  const [taken] = await db.select({ id: skills.id }).from(skills).where(eq(skills.id, id));
-  if (taken) return { error: `A skill with the ID "${id}" already exists.` };
-
-  const owner = source.owner.toLowerCase();
-  let [publisher] = await db.select().from(publishers).where(sql`lower(${publishers.githubOwner}) = ${owner}`);
-  if (!publisher) {
-    [publisher] = await db
-      .insert(publishers)
-      .values({ id: owner.replace(/[^a-z0-9-]/g, "-"), name: source.owner, githubOwner: owner, url: `https://github.com/${source.owner}` })
-      .onConflictDoUpdate({ target: publishers.id, set: { githubOwner: owner } })
-      .returning();
-  }
-
-  let fileRows;
-  try {
-    fileRows = await storeSkillFiles(id, source);
-  } catch (err) {
-    return { error: `Couldn't copy the skill's files: ${err instanceof Error ? err.message : "unknown error"}` };
-  }
-  const stats = await fetchStats(`${source.owner}/${source.repo}`, id);
-  const insertSkill = db.insert(skills).values({
-    id,
-    // "frontend-design" reads as "Frontend Design"; the ID keeps the slug.
-    name: (fm.name || id).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-    author: publisher.name,
-    category,
-    // The skill's own version when its header has one, otherwise the commit.
-    version: fm.version || source.commit.slice(0, 7),
-    description: fm.description,
-    sourceUrl: `https://github.com/${source.owner}/${source.repo}/tree/${source.commit}/${source.path}`,
-    skillMd: source.skillMd,
-    publisherId: publisher.id,
-    sourceRepo: `${source.owner}/${source.repo}`,
-    sourcePath: source.path,
-    sourceCommit: source.commit,
-    sourceCommitAt: source.commitAt,
-    sourceFiles: source.files,
-    license: fm.license || null,
-    stars: stats.stars,
-    installs: stats.installs,
-    statsUpdatedAt: new Date(),
-  });
-  await db.batch([insertSkill, db.insert(skillFiles).values(fileRows)]);
 
   refreshSite();
   redirect(`/admin/skills/${id}`);

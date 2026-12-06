@@ -2,7 +2,11 @@
 # Generates one design with a clean Claude Code, so the only difference between
 # a plain run and a skill run is the skill.
 #
-#   scripts/clean-run.sh <empty-workdir> <prompt.txt> [skill-dir]
+#   scripts/clean-run.sh <empty-workdir> <prompt.txt> [skill-dir] [skill-arguments]
+#
+# For a skill command, put the starting index.html in the workdir, write the command as the
+# user would type it in prompt.txt ("/impeccable polish index.html"), and pass the
+# arguments ("polish index.html"); ingest with --command polish.
 #
 # Then upload it:  npm run ingest -- --example <id> --skill <id|plain> --model claude-opus-5-5 --src <workdir>/index.html
 #
@@ -22,6 +26,7 @@ set -euo pipefail
 WORK="$(cd "$1" && pwd)"
 PROMPT="$2"
 SKILL_DIR="${3:-}"
+SKILL_ARGS="${4:-}"
 CONFIG="${DIFFED_CLAUDE_CONFIG:-$HOME/diffed-runs/config}"
 MODEL="${DIFFED_MODEL:-claude-opus-5-5}"
 
@@ -32,6 +37,7 @@ if [ -n "$SKILL_DIR" ]; then
   INVOKED="$WORK.invoked.md"
   {
     echo "The \`$NAME\` skill is installed in this project and has been invoked for this task."
+    [ -n "$SKILL_ARGS" ] && echo "It was invoked with arguments: $SKILL_ARGS"
     echo "Base directory for this skill: $SKILL_DIR"
     echo "Files it mentions (reference/..., scripts/...) are relative to that directory; read them with the Read tool when the instructions call for it."
     echo
@@ -46,6 +52,6 @@ CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1 CLAUDE_CONFIG_DIR="$CONFIG" claude -p "$(ca
   --safe-mode --strict-mcp-config --no-session-persistence \
   --tools "Read,Write,Edit,Bash,Glob,Grep" \
   --permission-mode acceptEdits --allowedTools "Read Write Edit Bash Glob Grep" \
-  "${EXTRA[@]}" \
+  ${EXTRA[@]+"${EXTRA[@]}"} \
   --output-format stream-json --verbose > "$WORK.log.jsonl"
 echo "Done. Log: $WORK.log.jsonl"

@@ -11,7 +11,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "NODE_OPTIONS=--use-system-ca tsx scripts/seed.ts",
-    "ingest": "NODE_OPTIONS=--use-system-ca tsx scripts/ingest.ts"
+    "ingest": "NODE_OPTIONS=--use-system-ca tsx scripts/ingest.ts",
+    "import-skill": "NODE_OPTIONS=--use-system-ca tsx scripts/import-skill.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
