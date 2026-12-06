@@ -19,4 +19,5 @@ A gallery of design skills (Claude Code skills like Swiss Grid, Impeccable): eve
 - Neon has all 7 migrations applied (4 examples, 11 skills, 11 commands, 60 skill files, 4 runs, 2 publishers at move time).
 - `backup/` (gitignored) holds a JSON dump of every Neon table and a full mirror of the R2 bucket from the move date.
 - `public/mock/` holds placeholder screenshots; it is gitignored on purpose (third-party work).
-- `npm run dev` uses `portless`; install it (`npm i -g portless`) or run `npx next dev`.
+- `npm run dev` uses `portless` (installed, proxy runs at boot): the site is https://diffed.localhost. `SITE_URL` points there; the scripts trust its certificate via `NODE_OPTIONS=--use-system-ca`.
+- Generating designs: `scripts/clean-run.sh` runs Claude Code with nothing from the account (safe mode, separate config in `~/diffed-runs/config`, no bundled skills, no MCP), with or without a skill. Then `npm run ingest -- ... --src <dir>/index.html`. Fintech plain and Impeccable were regenerated this way on 2026-12-06; the older pair is in run history.
