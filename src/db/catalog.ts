@@ -115,7 +115,7 @@ export async function getCatalog(): Promise<Catalog> {
     if (!runs.has(key)) runs.set(key, run.hash);
   }
   const baseHashById = new Map(baseRows.map((r) => [r.id, r.hash]));
-  const real = (hash: string): Output => ({ poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html"), full: runFileUrl(hash, "full.jpg") });
+  const real = (hash: string): Output => ({ poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html"), full: `${runFileUrl(hash, "full.jpg")}?v=2` });
   const withDesigns = new Set(runRows.map((r) => r.skillId).filter(Boolean));
   const publisherById = new Map(publisherRows.map((p) => [p.id, p]));
 
