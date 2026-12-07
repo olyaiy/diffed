@@ -5,6 +5,7 @@ import { baselineStyle } from "@/data/skills";
 import { Publisher } from "@/components/publisher";
 import { CuttingMat } from "@/components/cutting-mat";
 import { OutputFrame } from "@/components/output-frame";
+import { ScrollCompare } from "@/components/scroll-compare";
 import { styleDiff } from "@/lib/style-diff";
 
 export default async function SkillPage({
@@ -180,28 +181,33 @@ export default async function SkillPage({
                   </Link>
                 ))}
               </nav>
-              <p className="text-white/85 text-[15px]">{activeCommand.description}.</p>
-              <div className="grid gap-6 md:gap-8 grid-cols-1 md:grid-cols-2">
-                <figure className="flex flex-col gap-3">
-                  <div className="print">
-                    <OutputFrame src={commandPair.base?.poster ?? null} title="Plain design" />
-                  </div>
-                  <figcaption className="label text-white/75">Starting design · no skill</figcaption>
-                </figure>
-                <figure className="flex flex-col gap-3">
-                  <div className="print">
-                    <OutputFrame src={commandPair.result?.poster ?? null} title={`After /${activeCommand.command}`} />
-                  </div>
-                  <figcaption className="label text-white flex justify-between gap-3">
-                    <span>After /{activeCommand.command}</span>
-                    {commandPair.result?.live && (
-                      <a href={commandPair.result.live} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
-                        Open live design ↗
-                      </a>
-                    )}
-                  </figcaption>
-                </figure>
-              </div>
+              <p className="text-white/85 text-[15px]">
+                {activeCommand.description}. <span className="text-white/60">Scroll either page; both move together.</span>
+              </p>
+              <ScrollCompare
+                key={activeCommand.command}
+                left={{
+                  full: commandPair.base?.full ?? null,
+                  poster: commandPair.base?.poster ?? null,
+                  title: "Plain design",
+                  caption: <figcaption className="label text-white/75">Starting design · no skill</figcaption>,
+                }}
+                right={{
+                  full: commandPair.result?.full ?? null,
+                  poster: commandPair.result?.poster ?? null,
+                  title: `After /${activeCommand.command}`,
+                  caption: (
+                    <figcaption className="label text-white flex justify-between gap-3">
+                      <span>After /{activeCommand.command}</span>
+                      {commandPair.result?.live && (
+                        <a href={commandPair.result.live} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
+                          Open live design ↗
+                        </a>
+                      )}
+                    </figcaption>
+                  ),
+                }}
+              />
             </section>
           )}
         </div>

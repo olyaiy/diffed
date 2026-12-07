@@ -4,11 +4,12 @@ import { DeleteObjectsCommand, HeadObjectCommand, ListObjectsV2Command, PutObjec
  * Write access to the outputs bucket. Used by the ingest script and by
  * admin server actions; never imported by public pages.
  */
-export type RunFile = "index.html" | "poster.jpg" | "App.tsx";
+export type RunFile = "index.html" | "poster.jpg" | "full.jpg" | "App.tsx";
 
 const contentTypes: Record<RunFile, string> = {
   "index.html": "text/html; charset=utf-8",
   "poster.jpg": "image/jpeg",
+  "full.jpg": "image/jpeg",
   "App.tsx": "text/plain; charset=utf-8",
 };
 

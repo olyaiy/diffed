@@ -46,6 +46,8 @@ export interface Output {
   poster: string;
   /** The live design, when one has been uploaded. Mock outputs have none. */
   live: string | null;
+  /** Screenshot of the whole page, top to bottom. Runs uploaded by hand may lack one. */
+  full: string | null;
 }
 
 export interface Catalog {
@@ -113,7 +115,7 @@ export async function getCatalog(): Promise<Catalog> {
     if (!runs.has(key)) runs.set(key, run.hash);
   }
   const baseHashById = new Map(baseRows.map((r) => [r.id, r.hash]));
-  const real = (hash: string): Output => ({ poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html") });
+  const real = (hash: string): Output => ({ poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html"), full: runFileUrl(hash, "full.jpg") });
   const withDesigns = new Set(runRows.map((r) => r.skillId).filter(Boolean));
   const publisherById = new Map(publisherRows.map((p) => [p.id, p]));
 
@@ -153,7 +155,7 @@ export async function getCatalog(): Promise<Catalog> {
     const hash = runs.get(`${exampleId}:${skillId ?? ""}`);
     if (hash) return real(hash);
     const poster = mockPoster(exampleId, skillId);
-    return poster ? { poster, live: null } : null;
+    return poster ? { poster, live: null, full: null } : null;
   }
 
   const examples = exampleRows.map((e) => ({ id: e.id, label: e.label }));
@@ -175,7 +177,7 @@ export async function getCatalog(): Promise<Catalog> {
     before(exampleId, skillId) {
       if (!runs.has(`${exampleId}:${skillId}`)) {
         const poster = mockPoster(exampleId);
-        if (poster && MOCK_IDS.has(skillId)) return { poster, live: null };
+        if (poster && MOCK_IDS.has(skillId)) return { poster, live: null, full: null };
       }
       return find(exampleId);
     },

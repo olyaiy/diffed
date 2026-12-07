@@ -62,7 +62,7 @@ export const getBaseRuns = cached("base-runs", () =>
 );
 
 /** Public URL of a run's file in R2, e.g. runFileUrl(run.hash, "poster.jpg"). */
-export function runFileUrl(hash: string, file: "index.html" | "poster.jpg" | "App.tsx"): string {
+export function runFileUrl(hash: string, file: "index.html" | "poster.jpg" | "full.jpg" | "App.tsx"): string {
   const base = process.env.NEXT_PUBLIC_OUTPUTS_URL;
   if (!base) throw new Error("NEXT_PUBLIC_OUTPUTS_URL is not set.");
   return `${base.replace(/\/$/, "")}/runs/${hash}/${file}`;

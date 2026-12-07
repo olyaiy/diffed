@@ -13,7 +13,7 @@
  * be a self-contained .html file, which is screenshotted and uploaded as is.
  *
  * Steps: build with Vite into one index.html, screenshot it at the example's
- * viewport, upload both plus the source to R2 under runs/<hash>/, insert the
+ * viewport (first screen and whole page), upload them plus the source to R2 under runs/<hash>/, insert the
  * run in Neon as current, then refresh the site.
  */
 import "./lib/env";
@@ -90,10 +90,11 @@ async function main() {
   // 5. Screenshot at the example's viewport.
   step(`Screenshotting at ${example.viewportWidth}×${example.viewportHeight}`);
   const posterPath = join(work, "poster.jpg");
+  const fullPath = join(work, "full.jpg");
   try {
     execFileSync(
       process.execPath,
-      [join(TEMPLATE, "screenshot.mjs"), htmlPath, posterPath, String(example.viewportWidth), String(example.viewportHeight)],
+      [join(TEMPLATE, "screenshot.mjs"), htmlPath, posterPath, String(example.viewportWidth), String(example.viewportHeight), fullPath],
       { cwd: TEMPLATE, stdio: "inherit" },
     );
   } catch {
@@ -104,7 +105,7 @@ async function main() {
   console.log(`  index.html ${(html.length / 1024).toFixed(0)} KB, hash ${hash}`);
 
   if (args.dry) {
-    console.log(`\n✓ Dry run. Nothing uploaded.\n  Open: ${htmlPath}\n  Poster: ${posterPath}`);
+    console.log(`\n✓ Dry run. Nothing uploaded.\n  Open: ${htmlPath}\n  Poster: ${posterPath}\n  Full page: ${fullPath}`);
     return;
   }
 
@@ -122,6 +123,7 @@ async function main() {
   await Promise.all([
     putRunFile(hash, "index.html", html),
     putRunFile(hash, "poster.jpg", readFileSync(posterPath)),
+    putRunFile(hash, "full.jpg", readFileSync(fullPath)),
     ...(appFile ? [putRunFile(hash, "App.tsx", readFileSync(appFile))] : []),
   ]);
 

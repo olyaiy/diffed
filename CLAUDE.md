@@ -21,3 +21,4 @@ A gallery of design skills (Claude Code skills like Swiss Grid, Impeccable): eve
 - `public/mock/` holds placeholder screenshots; it is gitignored on purpose (third-party work).
 - `npm run dev` uses `portless` (installed, proxy runs at boot): the site is https://diffed.localhost. `SITE_URL` points there; the scripts trust its certificate via `NODE_OPTIONS=--use-system-ca`.
 - Generating designs: `scripts/clean-run.sh` runs Claude Code with nothing from the account (safe mode, separate config in `~/diffed-runs/config`, no bundled skills, no MCP), with or without a skill. Then `npm run ingest -- ... --src <dir>/index.html`. Fintech plain and Impeccable were regenerated this way on 2026-12-06; the older pair is in run history.
+- Each run has `poster.jpg` (first screen) and `full.jpg` (whole page, used by the synced Commands comparison). `npm run capture-full` adds `full.jpg` to runs that lack one.
