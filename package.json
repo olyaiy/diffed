@@ -13,6 +13,8 @@
     "db:seed": "NODE_OPTIONS=--use-system-ca tsx scripts/seed.ts",
     "ingest": "NODE_OPTIONS=--use-system-ca tsx scripts/ingest.ts",
     "import-skill": "NODE_OPTIONS=--use-system-ca tsx scripts/import-skill.ts",
+    "scan-skill": "tsx scripts/scan-skill.ts",
+    "test": "tsx --test src/lib/skills/scan.test.ts",
     "capture-full": "NODE_OPTIONS=--use-system-ca tsx scripts/capture-full.ts"
   },
   "dependencies": {

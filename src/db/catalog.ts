@@ -62,8 +62,11 @@ export interface Catalog {
   commandPair(exampleId: string, skillId: string, command: string): { base: Output | null; result: Output | null };
   /** A skill's design for one example. */
   output(exampleId: string, skillId: string): Output | null;
+  /** The design that stands for a skill in lists: its first example that has one. */
+  cover(skillId: string): Output | null;
   /**
-   * The no-skill design to compare a skill against. A skill whose design on
+   * The no-skill design to compare a skill against, made by the same model as
+   * the skill's design when there is one, so only the skill differs. A skill whose design on
    * this example is still a placeholder keeps the placeholder before as well,
    * so mock pairs stay mock pairs until you replace them.
    */
@@ -103,7 +106,8 @@ export async function getCatalog(): Promise<Catalog> {
 
   // Newest current run per slot wins when several models have one. Command
   // runs are kept apart from the prompt-made designs.
-  const runs = new Map<string, string>();
+  const runs = new Map<string, { hash: string; model: string }>();
+  const plainByModel = new Map<string, string>();
   const commandRuns = new Map<string, { hash: string; baseRunId: string | null }>();
   for (const run of runRows) {
     if (run.command) {
@@ -112,7 +116,8 @@ export async function getCatalog(): Promise<Catalog> {
       continue;
     }
     const key = `${run.exampleId}:${run.skillId ?? ""}`;
-    if (!runs.has(key)) runs.set(key, run.hash);
+    if (!runs.has(key)) runs.set(key, { hash: run.hash, model: run.model });
+    if (!run.skillId) plainByModel.set(`${run.exampleId}:${run.model}`, run.hash);
   }
   const baseHashById = new Map(baseRows.map((r) => [r.id, r.hash]));
   const real = (hash: string): Output => ({ poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html"), full: `${runFileUrl(hash, "full.jpg")}?v=2` });
@@ -152,8 +157,8 @@ export async function getCatalog(): Promise<Catalog> {
     .sort((a, b) => Number(MOCK_IDS.has(a.id)) - Number(MOCK_IDS.has(b.id)) || (MOCK_IDS.has(a.id) ? b.lift - a.lift : a.createdAt - b.createdAt));
 
   function find(exampleId: string, skillId?: string): Output | null {
-    const hash = runs.get(`${exampleId}:${skillId ?? ""}`);
-    if (hash) return real(hash);
+    const run = runs.get(`${exampleId}:${skillId ?? ""}`);
+    if (run) return real(run.hash);
     const poster = mockPoster(exampleId, skillId);
     return poster ? { poster, live: null, full: null } : null;
   }
@@ -174,12 +179,21 @@ export async function getCatalog(): Promise<Catalog> {
       return { base: baseHash ? real(baseHash) : find(exampleId), result: real(run.hash) };
     },
     output: (exampleId, skillId) => find(exampleId, skillId),
+    cover(skillId) {
+      for (const e of examples) {
+        const output = find(e.id, skillId);
+        if (output) return output;
+      }
+      return null;
+    },
     before(exampleId, skillId) {
-      if (!runs.has(`${exampleId}:${skillId}`)) {
+      const run = runs.get(`${exampleId}:${skillId}`);
+      if (!run) {
         const poster = mockPoster(exampleId);
         if (poster && MOCK_IDS.has(skillId)) return { poster, live: null, full: null };
       }
-      return find(exampleId);
+      const sameModel = run && plainByModel.get(`${exampleId}:${run.model}`);
+      return sameModel ? real(sameModel) : find(exampleId);
     },
   };
 }

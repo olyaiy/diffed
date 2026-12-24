@@ -3,8 +3,9 @@ import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import * as schema from "@/db/schema";
 import { publishers, skillFiles, skills } from "@/db/schema";
 import { fetchSkill } from "./github";
+import { describeFindings, scanSkillFiles } from "./scan";
 import { fetchStats } from "./stats";
-import { storeSkillFiles } from "./store";
+import { downloadSkillFiles, storeSkillFiles } from "./store";
 
 type Db = NeonHttpDatabase<typeof schema>;
 
@@ -14,7 +15,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * Import a skill folder from GitHub, pinned to the last commit that touched it:
- * its files go to R2, its publisher is found or created from the repo owner,
+ * its files are checked for malware signs, then go to R2, its publisher is found or created from the repo owner,
  * and the skill row records the source. Shared by the admin form and
  * scripts/import-skill.ts. Throws with a readable message on any problem.
  */
@@ -30,6 +31,16 @@ export async function importSkillFromGitHub(db: Db, url: string, category: Categ
   const [taken] = await db.select({ id: skills.id }).from(skills).where(eq(skills.id, id));
   if (taken) throw new Error(`A skill with the ID "${id}" already exists.`);
 
+  // Before anything is saved: a flagged skill leaves no trace in R2 or the database.
+  let files;
+  try {
+    files = await downloadSkillFiles(source);
+  } catch (err) {
+    throw new Error(`Couldn't download the skill's files: ${err instanceof Error ? err.message : "unknown error"}`);
+  }
+  const findings = scanSkillFiles(files);
+  if (findings.length > 0) throw new Error(`Import blocked, this skill shows signs of malware: ${describeFindings(findings)}`);
+
   const owner = source.owner.toLowerCase();
   let [publisher] = await db.select().from(publishers).where(sql`lower(${publishers.githubOwner}) = ${owner}`);
   if (!publisher) {
@@ -42,7 +53,7 @@ export async function importSkillFromGitHub(db: Db, url: string, category: Categ
 
   let fileRows;
   try {
-    fileRows = await storeSkillFiles(id, source);
+    fileRows = await storeSkillFiles(id, source, files);
   } catch (err) {
     throw new Error(`Couldn't copy the skill's files: ${err instanceof Error ? err.message : "unknown error"}`);
   }

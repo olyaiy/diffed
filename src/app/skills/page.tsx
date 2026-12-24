@@ -6,7 +6,6 @@ import { OutputFrame } from "@/components/output-frame";
 export default async function SkillsIndex() {
   const catalog = await getCatalog();
   const ranked = catalog.skills;
-  const first = catalog.examples[0]?.id ?? "";
   return (
     <main className="max-w-[1200px] mx-auto px-6 md:px-12 pt-10 pb-20 flex flex-col gap-6">
       <header className="flex flex-col gap-2">
@@ -37,7 +36,7 @@ export default async function SkillsIndex() {
             </div>
             <div className="text-ink-2">{s.category}</div>
             <div className="print print-flat w-[180px] !p-1">
-              <OutputFrame src={catalog.output(first, s.id)?.poster ?? null} title={s.name} />
+              <OutputFrame src={catalog.cover(s.id)?.poster ?? null} title={s.name} />
             </div>
           </div>
         ))}

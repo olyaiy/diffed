@@ -10,7 +10,7 @@ try {
   page.on("pageerror", (err) => errors.push(err.message));
   await page.goto(new URL(`file://${html}`).href, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(600); // let entrance animations settle
+  await page.waitForTimeout(3000); // let entrance animations settle; some designs take over two seconds
   await page.screenshot({ path: out, type: "jpeg", quality: 85 });
   if (full) {
     // Scroll down a screen at a time so sections that appear on scroll are shown,

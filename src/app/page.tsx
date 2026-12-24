@@ -7,10 +7,9 @@ import { SkillCard } from "@/components/skill-card";
 export default async function Home() {
   const catalog = await getCatalog();
   const ranked = catalog.skills;
-  const first = catalog.examples[0]?.id ?? "";
   const items = ranked.map((skill) => ({
     skill: { id: skill.id, name: skill.name, author: skill.author, authorLogo: skill.authorLogo, authorUrl: skill.authorUrl, verified: skill.verified },
-    src: catalog.output(first, skill.id)?.poster ?? null,
+    src: catalog.cover(skill.id)?.poster ?? null,
   }));
 
   return (
@@ -46,7 +45,7 @@ export default async function Home() {
         <h2 className="font-display text-[34px] tracking-tight">All {ranked.length} skills</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
           {ranked.map((s) => (
-            <SkillCard key={s.id} skill={s} src={catalog.output(first, s.id)?.poster ?? null} />
+            <SkillCard key={s.id} skill={s} src={catalog.cover(s.id)?.poster ?? null} />
           ))}
         </div>
       </section>

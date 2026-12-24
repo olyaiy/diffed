@@ -23,6 +23,7 @@
 # The run can read the skill's other files from that directory as usual.
 set -euo pipefail
 
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(cd "$1" && pwd)"
 PROMPT="$2"
 SKILL_DIR="${3:-}"
@@ -34,6 +35,8 @@ EXTRA=()
 if [ -n "$SKILL_DIR" ]; then
   SKILL_DIR="$(cd "$SKILL_DIR" && pwd)"
   NAME="$(basename "$SKILL_DIR")"
+  # The run can execute the skill's scripts, so stop here if they show signs of malware.
+  "$REPO/node_modules/.bin/tsx" "$REPO/scripts/scan-skill.ts" "$SKILL_DIR"
   INVOKED="$WORK.invoked.md"
   {
     echo "The \`$NAME\` skill is installed in this project and has been invoked for this task."
