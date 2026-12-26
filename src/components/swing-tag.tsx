@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { spring } from "@/lib/spring";
+import { HOLE_Y, TagPhysics, type Pose } from "@/lib/tag-physics";
 import { VerifiedSeal } from "./publisher";
 import "./swing-tag.css";
 
@@ -16,124 +16,212 @@ interface Props {
   /** "6 weeks ago" */
   updated: string;
   sourceUrl: string | null;
-  /** The command the button copies. Null hides the button. */
-  install: string | null;
+  /** What the two cards on the back copy. Null hides the Install button. */
+  install: { prompt: string; command: string } | null;
 }
 
-/** How far the tag and the one behind it hang from straight down, in degrees. Matches swing-tag.css. */
-const REST = 1.5;
-const REST_BEHIND = -6;
+/** How the tag hangs before anything touches it. */
+const REST = new TagPhysics().pose();
+/** When the front faces the viewer mid-twirl, so the back can change unseen. */
+const SWAP_MS = 200;
 /** How long "Copied!" stays up. */
-const COPIED_MS = 3200;
+const COPIED_MS = 3400;
+/** The back needs this much room for its two cards. */
+const MIN_HEIGHT_WITH_BACK = 296;
+
+const PASTE = { prompt: "Now paste it to your AI agent.", command: "Now paste it in your terminal." };
 
 /**
  * A shop tag tied to the top of the mat: who made the skill and the proof it's
- * worth trying. It swings when dragged or brushed past, and Install copies the
- * command and spins the tag round to say so.
+ * worth trying. It can be picked up and swung. Install turns it over to ask how,
+ * and picking a card copies it and twirls the tag to say so.
  */
 export function SwingTag({ author, logo, verified, href, installs, stars, updated, sourceUrl, install }: Props) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const flipped = status !== "idle";
-  const tag = useRef<HTMLDivElement>(null);
+  const [turned, setTurned] = useState(false);
+  const [panel, setPanel] = useState<"choose" | "copied" | "failed">("choose");
+  const [kind, setKind] = useState<"prompt" | "command">("prompt");
+
+  const root = useRef<HTMLDivElement>(null);
+  const papers = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const turner = useRef<HTMLDivElement>(null);
   const behind = useRef<HTMLDivElement>(null);
-  const flip = useRef<((open: boolean) => void) | null>(null);
+  const string = useRef<SVGGElement>(null);
+  const installButton = useRef<HTMLButtonElement>(null);
+  const promptButton = useRef<HTMLButtonElement>(null);
+  const motion = useRef<{ turnBy: (halfTurns: number) => void } | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
-    const el = tag.current;
-    const turnEl = turner.current;
-    const behindEl = behind.current;
-    if (!el || !turnEl || !behindEl) return;
+    const rootEl = root.current;
+    const papersEl = papers.current;
+    if (!rootEl || !papersEl) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tag = new TagPhysics();
+    let halfTurns = 0;
+    let frame = 0;
+    let last = 0;
 
-    // The tag behind trails the front one: each move of the front pushes it the other way.
-    const trail = spring({ stiffness: 38, damping: 2.6, start: REST_BEHIND, still }, (a) => {
-      behindEl.style.transform = `rotate(${a.toFixed(2)}deg)`;
-    });
-    let previous = REST;
-    const swing = spring({ stiffness: 46, damping: 2.3, start: REST, still }, (a) => {
-      el.style.transform = `rotate(${a.toFixed(2)}deg)`;
-      trail.kick((previous - a) * 1.1);
-      previous = a;
-    });
-    const turn = spring({ stiffness: 60, damping: 6.2, start: 0, still }, (a) => {
-      turnEl.style.transform = `rotateY(${a.toFixed(2)}deg)`;
-    });
+    function draw() {
+      const pose = tag.pose();
+      if (body.current) body.current.style.transform = bodyTransform(pose);
+      if (behind.current) behind.current.style.transform = behindTransform(pose);
+      if (turner.current) {
+        turner.current.style.transform = turnerTransform(pose);
+        turner.current.style.setProperty("--shade", (0.16 * Math.abs(Math.sin(pose.turn))).toFixed(3));
+      }
+      const [shadow, line, knot] = string.current?.children ?? [];
+      shadow?.setAttribute("d", pose.string);
+      line?.setAttribute("d", pose.string + pose.ends);
+      knot?.setAttribute("transform", knotTransform(pose));
+    }
+    function step(now: number) {
+      tag.advance((now - last) / 1000);
+      last = now;
+      draw();
+      frame = tag.resting ? 0 : requestAnimationFrame(step);
+    }
+    /** Run until it comes to rest again. */
+    function wake() {
+      if (frame) return;
+      last = performance.now();
+      frame = requestAnimationFrame(step);
+    }
 
-    let open = false;
-    let drag: { x: number; angle: number } | null = null;
-
-    flip.current = (next) => {
-      if (next === open) return;
-      open = next;
-      turn.to(open ? 180 : 0);
-      swing.kick(open ? -10 : 8);
+    motion.current = {
+      turnBy(n) {
+        halfTurns += n;
+        tag.lean = 0;
+        tag.turnTo(halfTurns * Math.PI);
+        if (still) {
+          tag.settle();
+          draw();
+          return;
+        }
+        // A twirl hops up a little, as if flicked.
+        tag.push(0, Math.abs(n) > 1 ? -420 : -140);
+        wake();
+      },
     };
 
+    /** Where the pointer is, measured from the top middle of the tag at rest. */
+    function at(e: PointerEvent) {
+      const box = rootEl!.getBoundingClientRect();
+      return { x: e.clientX - box.left - box.width / 2, y: e.clientY - box.top };
+    }
     function down(e: PointerEvent) {
-      if (e.button !== 0 || (e.target as Element).closest("button, a, code")) return;
-      drag = { x: e.clientX, angle: swing.value };
-      el!.setPointerCapture(e.pointerId);
-      el!.dataset.dragging = "";
+      if (still || e.button !== 0 || (e.target as Element).closest("button, a, code")) return;
+      const { x, y } = at(e);
+      tag.lean = 0;
+      tag.grab(x, y);
+      papersEl!.setPointerCapture(e.pointerId);
+      papersEl!.dataset.held = "";
+      wake();
     }
     function move(e: PointerEvent) {
-      if (drag) {
-        swing.to(clamp(drag.angle - (e.clientX - drag.x) * 0.16, 16));
-      } else if (e.pointerType === "mouse" && !still) {
-        swing.kick(clamp(-e.movementX * 0.4, 5));
-        if (!open) {
-          const box = el!.getBoundingClientRect();
-          turn.to(((e.clientX - box.left) / box.width - 0.5) * 22);
-        }
+      if (still) return;
+      const { x, y } = at(e);
+      if (tag.held) {
+        tag.moveHand(x, y);
+      } else if (e.pointerType === "mouse") {
+        // Brushing past nudges it, but it holds steady for someone aiming at a button.
+        const front = halfTurns % 2 === 0;
+        tag.calm = !front || (e.target as Element).closest("button, a, .swing-tag-actions") !== null;
+        tag.lean = tag.calm ? 0 : clamp(x / 128, 1) * 0.19;
+        if (!tag.calm) tag.push(clamp(e.movementX * 0.5, 16), 0);
       }
+      wake();
     }
     function up() {
-      if (!drag) return;
-      drag = null;
-      delete el!.dataset.dragging;
-      swing.to(REST);
+      if (!tag.held) return;
+      tag.release();
+      delete papersEl!.dataset.held;
+      wake();
     }
     function leave() {
-      if (!open) turn.to(0);
+      tag.calm = false;
+      tag.lean = 0;
+      if (!still) wake();
     }
 
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    el.addEventListener("pointerleave", leave);
+    papersEl.addEventListener("pointerdown", down);
+    papersEl.addEventListener("pointermove", move);
+    papersEl.addEventListener("pointerup", up);
+    papersEl.addEventListener("pointercancel", up);
+    papersEl.addEventListener("lostpointercapture", up);
+    papersEl.addEventListener("pointerleave", leave);
     // A small sway on arrival, so it reads as something hanging.
-    if (!still) swing.kick(24);
+    if (!still) {
+      tag.push(170, 0);
+      wake();
+    }
 
     return () => {
-      flip.current = null;
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      el.removeEventListener("pointerleave", leave);
-      trail.stop();
-      swing.stop();
-      turn.stop();
+      motion.current = null;
+      cancelAnimationFrame(frame);
+      papersEl.removeEventListener("pointerdown", down);
+      papersEl.removeEventListener("pointermove", move);
+      papersEl.removeEventListener("pointerup", up);
+      papersEl.removeEventListener("pointercancel", up);
+      papersEl.removeEventListener("lostpointercapture", up);
+      papersEl.removeEventListener("pointerleave", leave);
     };
   }, []);
 
   useEffect(() => {
-    flip.current?.(flipped);
-    // A failed copy stays up, since the command there is needed.
-    if (status !== "copied") return;
-    const timer = setTimeout(() => setStatus("idle"), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [status, flipped]);
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
 
-  async function copy() {
-    if (!install) return;
-    try {
-      await navigator.clipboard.writeText(install);
-      setStatus("copied");
-    } catch {
-      setStatus("failed"); // the browser blocked it; the back shows the command to copy by hand
+  function later(run: () => void, ms: number) {
+    timers.current.push(setTimeout(run, ms));
+  }
+  function cancelTimers() {
+    timers.current.forEach(clearTimeout);
+    timers.current.length = 0;
+  }
+
+  // Keyboard focus follows the side that's showing.
+  const wasTurned = useRef(false);
+  useEffect(() => {
+    if (turned === wasTurned.current) return;
+    wasTurned.current = turned;
+    if (turned) {
+      promptButton.current?.focus({ preventScroll: true });
+    } else if (document.activeElement === document.body || root.current?.contains(document.activeElement)) {
+      installButton.current?.focus({ preventScroll: true });
     }
+  }, [turned]);
+
+  function turnOver() {
+    cancelTimers();
+    setPanel("choose");
+    setTurned(true);
+    motion.current?.turnBy(1);
+  }
+
+  function turnBack() {
+    cancelTimers();
+    setTurned(false);
+    motion.current?.turnBy(panel === "copied" ? 1 : -1);
+  }
+
+  async function copy(what: "prompt" | "command") {
+    if (!install) return;
+    setKind(what);
+    try {
+      await navigator.clipboard.writeText(install[what]);
+    } catch {
+      setPanel("failed"); // the browser blocked it; show the text to copy by hand, for as long as it's needed
+      return;
+    }
+    cancelTimers();
+    motion.current?.turnBy(2);
+    later(() => setPanel("copied"), SWAP_MS);
+    later(() => {
+      setTurned(false);
+      motion.current?.turnBy(1);
+    }, COPIED_MS);
   }
 
   const facts = [
@@ -143,87 +231,150 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
   ].filter((f) => f !== false);
   const hasActions = install !== null || sourceUrl !== null;
   // The paper is drawn to fit: 31px a fact, 64px for the buttons.
-  const height = 149 + facts.length * 31 + (hasActions ? 64 : 0);
+  const height = Math.max(install ? MIN_HEIGHT_WITH_BACK : 0, 149 + facts.length * 31 + (hasActions ? 64 : 0));
   const Name = href ? "a" : "span";
 
   return (
-    <div className="swing-tag-clip">
-      <div ref={tag} className="swing-tag" style={{ height }}>
-        <div ref={behind} className="swing-tag-behind">
-          <Paper height={height} fill="#f0764a" ring="#d95f34" />
-        </div>
-        <div className="swing-tag-stage">
-          <div ref={turner} className="swing-tag-turner">
-            <div className="swing-tag-side swing-tag-front" inert={flipped}>
-              <Paper height={height} fill="#fffefa" ring="#d9b98a" />
-              <div className="text-[13px] text-ink-3">Made by</div>
-              <Name
-                {...(href ? { href, target: "_blank", rel: "noreferrer", draggable: false } : {})}
-                title={author}
-                className={`swing-tag-name ${href ? "hover:underline" : ""}`}
-                style={{ fontSize: nameSize(author) }}
-              >
-                {logo && (
-                  // eslint-disable-next-line @next/next/no-img-element -- publisher avatar from GitHub
-                  <img src={logo} alt="" width={30} height={30} draggable={false} />
-                )}
-                <span className="truncate">{author}</span>
-                {verified && <VerifiedSeal size={17} />}
-              </Name>
-              <ul className="swing-tag-facts">
-                {facts.map((f, i) => (
-                  <li key={i}>
-                    {f.icon}
-                    <span>{f.text}</span>
-                  </li>
-                ))}
-              </ul>
-              {hasActions && (
-                <div className="swing-tag-actions">
-                  {install && (
-                    <button type="button" onClick={copy} className="swing-tag-install">
-                      Install skill
-                    </button>
+    <div
+      ref={root}
+      className="swing-tag-clip"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && turned) turnBack();
+      }}
+    >
+      <div className="swing-tag" style={{ height }}>
+        <div ref={papers} className="swing-tag-papers">
+          <div ref={behind} className="swing-tag-behind" style={{ transform: behindTransform(REST) }}>
+            <Paper height={height} fill="#f0764a" ring="#d95f34" />
+          </div>
+          <div ref={body} className="swing-tag-body" style={{ transform: bodyTransform(REST) }}>
+            <div ref={turner} className="swing-tag-turner">
+              <div className="swing-tag-side swing-tag-front" inert={turned}>
+                <Paper height={height} fill="#fffefa" ring="#d9b98a" />
+                <div className="text-[13px] text-ink-3">Made by</div>
+                <Name
+                  {...(href ? { href, target: "_blank", rel: "noreferrer", draggable: false } : {})}
+                  title={author}
+                  className={`swing-tag-name ${href ? "hover:underline" : ""}`}
+                  style={{ fontSize: nameSize(author) }}
+                >
+                  {logo && (
+                    // eslint-disable-next-line @next/next/no-img-element -- publisher avatar from GitHub
+                    <img src={logo} alt="" width={30} height={30} draggable={false} />
                   )}
-                  {sourceUrl && (
-                    <a href={sourceUrl} target="_blank" rel="noreferrer" draggable={false} className="swing-tag-source">
-                      <GitHubIcon />
-                      Source
-                    </a>
+                  <span className="truncate">{author}</span>
+                  {verified && <VerifiedSeal size={17} />}
+                </Name>
+                <ul className="swing-tag-facts">
+                  {facts.map((f, i) => (
+                    <li key={i}>
+                      {f.icon}
+                      <span>{f.text}</span>
+                    </li>
+                  ))}
+                </ul>
+                {hasActions && (
+                  <div className="swing-tag-actions">
+                    {install && (
+                      <button ref={installButton} type="button" onClick={turnOver} className="swing-tag-install">
+                        Install skill
+                      </button>
+                    )}
+                    {sourceUrl && (
+                      <a href={sourceUrl} target="_blank" rel="noreferrer" draggable={false} className="swing-tag-link">
+                        <GitHubIcon />
+                        Source
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+              {install && (
+                <div className="swing-tag-side swing-tag-back" inert={!turned}>
+                  <Paper height={height} fill="#fffefa" ring="#d9b98a" />
+                  {panel === "choose" && (
+                    <>
+                      <h2>
+                        How do you want
+                        <br />
+                        to install it?
+                      </h2>
+                      <button ref={promptButton} type="button" onClick={() => copy("prompt")} className="swing-tag-card swing-tag-card-main">
+                        <span className="swing-tag-tile">
+                          <AgentIcon />
+                        </span>
+                        <span>
+                          <b>Copy prompt</b>
+                          <small>For your AI agent</small>
+                        </span>
+                        <CopyIcon />
+                      </button>
+                      <button type="button" onClick={() => copy("command")} className="swing-tag-card">
+                        <span className="swing-tag-tile">
+                          <TerminalIcon />
+                        </span>
+                        <span>
+                          <b>Copy command</b>
+                          <small>For your terminal</small>
+                        </span>
+                        <CopyIcon />
+                      </button>
+                    </>
+                  )}
+                  {panel === "copied" && (
+                    <div className="swing-tag-copied">
+                      <CheckIcon />
+                      <strong>Copied!</strong>
+                      <p>{PASTE[kind]}</p>
+                    </div>
+                  )}
+                  {panel === "failed" && (
+                    <>
+                      <p>Your browser blocked the copy. Here&rsquo;s the {kind}:</p>
+                      <code tabIndex={0}>{install[kind]}</code>
+                    </>
+                  )}
+                  {panel !== "copied" && (
+                    <button type="button" onClick={turnBack} className="swing-tag-link swing-tag-return">
+                      <BackIcon />
+                      Back
+                    </button>
                   )}
                 </div>
               )}
             </div>
-            <div className="swing-tag-side swing-tag-back" inert={!flipped}>
-              <Paper height={height} fill="#fffefa" ring="#d9b98a" />
-              {status === "failed" ? (
-                <>
-                  <span>Your browser blocked the copy. Here&rsquo;s the command:</span>
-                  <code>{install}</code>
-                  <button type="button" onClick={() => setStatus("idle")} className="swing-tag-source">
-                    Back
-                  </button>
-                </>
-              ) : (
-                <>
-                  <strong>Copied!</strong>
-                  <span>
-                    Now paste it in
-                    <br />
-                    your terminal.
-                  </span>
-                </>
-              )}
-            </div>
           </div>
         </div>
-        <TagString />
+        <svg className="swing-tag-string" viewBox="-600 -150 1200 1000" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <g ref={string}>
+            <path d={REST.string} stroke="#0b3d29" strokeOpacity="0.3" strokeWidth="2.6" transform="translate(5 5)" />
+            <path d={REST.string + REST.ends} stroke="#f3ead4" strokeWidth="2.2" />
+            <ellipse rx="5" ry="4.2" fill="#f3ead4" stroke="#cbbd9a" transform={knotTransform(REST)} />
+          </g>
+        </svg>
       </div>
       <span className="sr-only" aria-live="polite">
-        {status === "copied" ? "Copied. Now paste it in your terminal." : status === "failed" ? "The copy was blocked. The command is shown on the tag." : ""}
+        {turned && panel === "copied" && `Copied. ${PASTE[kind]}`}
+        {turned && panel === "failed" && `The copy was blocked. The ${kind} is shown on the tag.`}
       </span>
     </div>
   );
+}
+
+function bodyTransform(p: Pose) {
+  return `translate(${p.x.toFixed(2)}px, ${(p.y - HOLE_Y).toFixed(2)}px) rotate(${p.angle.toFixed(4)}rad)`;
+}
+
+function behindTransform(p: Pose) {
+  return `translate(${p.x.toFixed(2)}px, ${(p.y - HOLE_Y).toFixed(2)}px) rotate(${p.angleBehind.toFixed(4)}rad) perspective(900px) rotateY(${p.turnBehind.toFixed(4)}rad)`;
+}
+
+function turnerTransform(p: Pose) {
+  return `rotateX(${p.lift.toFixed(4)}rad) rotateY(${p.turn.toFixed(4)}rad)`;
+}
+
+function knotTransform(p: Pose) {
+  return `translate(${p.knot.x.toFixed(2)} ${p.knot.y.toFixed(2)}) rotate(${((p.knot.angle * 180) / Math.PI).toFixed(1)})`;
 }
 
 function clamp(n: number, limit: number) {
@@ -251,26 +402,15 @@ function Paper({ height, fill, ring }: { height: number; fill: string; ring: str
     <svg className="swing-tag-paper" viewBox={`0 0 256 ${height}`} aria-hidden="true">
       <path d={`${outline}M128 21a8 8 0 1 0 .01 0Z`} fill={fill} fillRule="evenodd" />
       <path d={outline} fill="none" stroke="rgba(23,32,27,0.1)" />
+      <path className="swing-tag-shade" d={`${outline}M128 21a8 8 0 1 0 .01 0Z`} fill="#17201b" fillRule="evenodd" />
       <circle cx="128" cy="29" r="12.5" fill="none" stroke={ring} strokeWidth="8" />
     </svg>
   );
 }
 
-const STRANDS = "M40 166C31 150 33 130 39 112M40 166C49 150 47 130 41 112M39 112C36 70 38 30 36 -10M41 112C44 70 43 30 45 -10";
-
-function TagString() {
+function Icon({ children, size = 19, className = "text-accent" }: { children: React.ReactNode; size?: number; className?: string }) {
   return (
-    <svg className="swing-tag-string" viewBox="0 0 80 190" fill="none" strokeLinecap="round" aria-hidden="true">
-      <path d={STRANDS} stroke="#0b3d29" strokeOpacity="0.3" strokeWidth="2.6" transform="translate(5 5)" />
-      <path d={`${STRANDS}M39 112C30 120 25 126 22 136M41 112C50 118 56 122 61 131`} stroke="#f3ead4" strokeWidth="2.2" />
-      <ellipse cx="40" cy="111" rx="5" ry="4.2" fill="#f3ead4" stroke="#cbbd9a" />
-    </svg>
-  );
-}
-
-function Icon({ children }: { children: React.ReactNode }) {
-  return (
-    <svg viewBox="0 0 24 24" width={19} height={19} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="flex-none text-accent" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={`flex-none ${className}`} aria-hidden="true">
       {children}
     </svg>
   );
@@ -297,6 +437,51 @@ function ClockIcon() {
     <Icon>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 7.500V12l3 2" />
+    </Icon>
+  );
+}
+
+/** A speech bubble with a spark in it. */
+function AgentIcon() {
+  return (
+    <Icon size={21} className="">
+      <path d="M6 4h12a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 17h-6l-4.5 3.5V17H6a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 6 4Z" />
+      <path d="M12 7c.35 2.200 1.300 3.150 3.5 3.5-2.200.35-3.150 1.300-3.5 3.5-.35-2.200-1.300-3.150-3.5-3.5C10.700 10.150 11.650 9.200 12 7Z" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
+function TerminalIcon() {
+  return (
+    <Icon size={21} className="">
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <path d="m7 9.5 3 2.5-3 2.5M12.5 15H17" />
+    </Icon>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <Icon size={17} className="swing-tag-card-copy">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5.5 15H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.5" />
+    </Icon>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 44 44" width={44} height={44} fill="none" aria-hidden="true">
+      <circle cx="22" cy="22" r="22" fill="var(--color-accent)" />
+      <path d="m13.5 22.5 6 6 11.5-12.5" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function BackIcon() {
+  return (
+    <Icon size={15} className="">
+      <path d="M15 5.5 8.5 12l6.5 6.5" />
     </Icon>
   );
 }

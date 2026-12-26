@@ -32,7 +32,8 @@ export default async function SkillPage({
   const commandPair = activeCommand ? catalog.commandPair(focus.id, skill.id, activeCommand.command) : null;
   const before = catalog.before(focus.id, skill.id);
   const after = catalog.output(focus.id, skill.id);
-  const install = skill.sourceRepo ? `npx skills add https://github.com/${skill.sourceRepo} --skill ${skill.id}` : null;
+  const command = `npx skills add https://github.com/${skill.sourceRepo} --skill ${skill.id}`;
+  const prompt = `Install the ${skill.name} skill by running this command:\n\n${command}\n\nThen read its SKILL.md and follow it for the design work I ask you to do.`;
 
   return (
     <main className="overflow-x-clip">
@@ -63,7 +64,7 @@ export default async function SkillPage({
               stars={skill.stars}
               updated={skill.updated}
               sourceUrl={skill.sourceUrl}
-              install={install}
+              install={skill.sourceRepo ? { prompt, command } : null}
             />
           </header>
 
