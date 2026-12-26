@@ -4,11 +4,11 @@ import { useState } from "react";
 import { CuttingMat } from "./cutting-mat";
 import "./method.css";
 
-/** The method as one sentence. Each clause is a step, with a line of detail shown while it's active. */
+/** One step is open at a time; the drawing shows the same step. */
 const steps = [
-  ["We write one brief,", "It says what the page is for and who will use it. How it looks is up to Claude."],
-  ["have Claude build it twice,", "Two fresh sessions get the same model and the same brief. Only one gets the skill."],
-  ["and lay the results side by side.", "Open the live pages, scroll around and judge them yourself."],
+  ["Write one brief", "We describe the page we want and who it’s for, but leave the design choices to the agent."],
+  ["Build it twice", "The agent builds that page twice from scratch with the same model, but only uses the skill once."],
+  ["Compare the results", "We show both pages next to each other, so you can open them and see what the skill changed."],
 ];
 
 // Give both clip paths identical bounds, including the paperclip above the sheet.
@@ -82,19 +82,21 @@ export function Method({ comparison }: { comparison: Comparison }) {
   const [active, setActive] = useState(0);
 
   return (
-    <section id="method" aria-label="How it works">
+    <section id="method" aria-labelledby="method-title">
       <div className="dm-inner">
         <div>
-          <h2>
-            {steps.map(([clause], i) => (
-              <span key={clause}>
-                <button type="button" aria-current={active === i ? "step" : undefined} onClick={() => setActive(i)}>
-                  <mark>{clause}</mark>
-                </button>{" "}
-              </span>
+          <h2 id="method-title">How we compare skills</h2>
+          <ol>
+            {steps.map(([title, detail], i) => (
+              <li key={title} data-open={active === i || undefined}>
+                <button type="button" aria-expanded={active === i} onClick={() => setActive(i)}>
+                  <span aria-hidden="true">{i + 1}</span>
+                  <mark>{title}</mark>
+                </button>
+                <div className="dm-detail"><p>{detail}</p></div>
+              </li>
             ))}
-          </h2>
-          <p aria-live="polite">{steps[active][1]}</p>
+          </ol>
         </div>
         <Drawing step={active} comparison={comparison} />
       </div>
