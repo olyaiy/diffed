@@ -1,0 +1,86 @@
+#method {
+  --paper: #fffef8;
+  border-top: 1px solid var(--color-line);
+}
+
+.dm-inner {
+  display: grid;
+  grid-template-columns: 43fr 57fr;
+  gap: 56px;
+  align-items: center;
+  max-width: 1200px;
+  margin: auto;
+  padding: 88px 48px 96px;
+}
+#method h2 { font: 400 clamp(30px, 3.3vw, 42px)/1.2 var(--font-display); letter-spacing: -.03em; }
+#method h2 button { text-align: left; text-wrap: balance; color: #17201b99; cursor: pointer; }
+#method h2 :is(button:hover, [aria-current]) { color: var(--color-ink); }
+#method h2 button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: 2px; }
+/* The brief's highlighter: a thin line under each clause that fills in when it's active.
+   On an inline element, so the ink follows every wrapped line. */
+#method mark {
+  color: inherit;
+  background: linear-gradient(#ceebac, #ceebac) 0 90% / 100% 2px no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+#method [aria-current] mark { background-size: 100% 48%; }
+#method p {
+  max-width: 38ch;
+  min-height: 4.95em;
+  margin-top: 26px;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--color-ink-2);
+}
+
+.dm-stage {
+  --mat-inset: 20px;
+  --mat-top: 20px;
+  position: relative;
+  overflow: hidden;
+  padding: 44px 0;
+  border-radius: 8px;
+  box-shadow: 0 20px 38px -26px #123f2bb3, 0 2px 5px #123f2b26;
+}
+.dm-stage :is(.mat-ruler, .mat-grid > span) { display: none; }
+.dm-stage > svg { position: relative; display: block; width: 100%; overflow: visible; fill: var(--color-ink); }
+.dm-brief { font: 24px var(--font-display); letter-spacing: -.025em; }
+.dm-label { font: 500 15px var(--font-mono); letter-spacing: .08em; }
+.dm-caption { font: 21px var(--font-mono); fill: white; stroke: #1c7b56; stroke-width: 9px; stroke-linejoin: round; paint-order: stroke; }
+.dm-skill text { font-size: 23px; letter-spacing: 0; }
+.dm-paper { stroke: transparent; stroke-width: 1.875px; filter: drop-shadow(1px 5px 5px #0c372a4d); }
+.dm-left { transform: translate(116px, 57px) rotate(4deg); }
+.dm-right { transform: translate(98px, 78px) rotate(-4deg); }
+.dm-skill, .dm-caption { opacity: 0; }
+/* Sweep both edges together in sheet coordinates, leaving a small gap between inks. */
+.dm-contents { clip-path: inset(0 0 0 0) fill-box; }
+.dm-window { clip-path: inset(0 0 104% 0) fill-box; }
+[data-step="1"] .dm-left { transform: translate(36px, 103px) rotate(-3deg) scale(.66); }
+[data-step="1"] .dm-right { transform: translate(290px, 88px) rotate(3deg) scale(.66); }
+[data-step="1"] .dm-skill { opacity: 1; }
+[data-step="2"] .dm-left { transform: translate(34px, 81px) rotate(0deg) scale(.6667); }
+[data-step="2"] .dm-right { transform: translate(286px, 81px) rotate(0deg) scale(.6667); }
+[data-step="2"] .dm-paper { height: 238px; }
+[data-step="2"] .dm-contents { clip-path: inset(104% 0 0 0) fill-box; }
+[data-step="2"] .dm-window { clip-path: inset(0 0 0 0) fill-box; }
+[data-step="2"] .dm-caption { opacity: 1; }
+@media (max-width: 860px) {
+  .dm-inner { grid-template-columns: 1fr; gap: 24px; padding: 52px 24px 60px; }
+  #method h2 { font-size: clamp(27px, 8.2vw, 40px); }
+  #method p { min-height: 3.3em; margin-top: 18px; font-size: 16px; }
+  .dm-stage { --mat-inset: 12px; --mat-top: 12px; padding: 18px 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dm-sheet { transition: transform .5s cubic-bezier(.2,.75,.25,1); }
+  .dm-paper { transition: height .35s, rx .35s, stroke .35s; }
+  .dm-contents, .dm-window { transition: clip-path .38s ease-in-out; }
+  [data-step="2"] :is(.dm-contents, .dm-window) { transition-delay: .14s; }
+  .dm-skill, .dm-caption { transition: opacity .16s, translate .25s; translate: 0 5px; }
+  [data-step="1"] .dm-skill, [data-step="2"] .dm-caption {
+    translate: 0 0;
+    transition-delay: .38s;
+  }
+  #method h2 button { transition: color .2s; }
+  #method mark { transition: background-size .4s cubic-bezier(.3,.7,.3,1), background-position .4s cubic-bezier(.3,.7,.3,1); }
+}

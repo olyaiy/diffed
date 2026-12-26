@@ -1,3 +1,4 @@
+import { Method } from "@/components/method";
 import Link from "next/link";
 import { getCatalog } from "@/db/catalog";
 import { CuttingMat } from "@/components/cutting-mat";
@@ -7,6 +8,17 @@ import { SkillCard } from "@/components/skill-card";
 export default async function Home() {
   const catalog = await getCatalog();
   const ranked = catalog.skills;
+  // Prefer Unslop, but keep the walkthrough usable if the catalog changes.
+  let comparison = null;
+  for (const skill of [catalog.skill("unslop"), ...ranked]) {
+    if (!skill) continue;
+    const before = catalog.before("fintech", skill.id);
+    const after = catalog.output("fintech", skill.id);
+    if (before && after) {
+      comparison = { before: before.poster, after: after.poster, name: skill.name };
+      break;
+    }
+  }
   const items = ranked.map((skill) => ({
     skill: { id: skill.id, name: skill.name, author: skill.author, authorLogo: skill.authorLogo, authorUrl: skill.authorUrl, verified: skill.verified },
     src: catalog.cover(skill.id)?.poster ?? null,
@@ -50,31 +62,7 @@ export default async function Home() {
         </div>
       </section>
 
-      <section id="method" className="border-t border-line">
-        <div className="max-w-[1200px] mx-auto px-6 md:px-12 py-14 grid grid-cols-1 md:grid-cols-3 gap-10">
-          <div className="flex flex-col gap-2">
-            <div className="font-display text-[20px]">Only the skill changes</div>
-            <div className="text-ink-2 leading-relaxed">
-              Both pages come from the same prompt and the same model, in a clean Claude Code with nothing else installed.
-              Each page is labeled with the model that made it, or says when we don&rsquo;t know.
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <div className="font-display text-[20px]">Real pages, not mockups</div>
-            <div className="text-ink-2 leading-relaxed">
-              The pictures are screenshots of working HTML pages. Open the live design from any skill&rsquo;s page to scroll it,
-              hover it and resize it.
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <div className="font-display text-[20px]">Exact versions</div>
-            <div className="text-ink-2 leading-relaxed">
-              Skills are copied from their GitHub repository at one commit. If a skill has been updated since a page was made,
-              the page says which version made it.
-            </div>
-          </div>
-        </div>
-      </section>
+      <Method comparison={comparison} />
     </main>
   );
 }

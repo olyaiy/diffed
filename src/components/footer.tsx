@@ -9,9 +9,6 @@ export function Footer() {
           <Link href="/skills" className="text-ink-3 hover:text-ink">
             Skills
           </Link>
-          <Link href="/#method" className="text-ink-3 hover:text-ink">
-            Method
-          </Link>
         </div>
       </div>
     </footer>
