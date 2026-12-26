@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCatalog } from "@/db/catalog";
-import { baselineStyle } from "@/data/skills";
+import { getCatalog, type Output } from "@/db/catalog";
 import { Publisher } from "@/components/publisher";
+import { CopyButton } from "@/components/copy-button";
 import { CuttingMat } from "@/components/cutting-mat";
 import { OutputFrame } from "@/components/output-frame";
 import { ScrollCompare } from "@/components/scroll-compare";
-import { styleDiff } from "@/lib/style-diff";
+import { modelLabel } from "@/lib/model";
 
 export default async function SkillPage({
   params,
@@ -33,8 +33,7 @@ export default async function SkillPage({
   const commandPair = activeCommand ? catalog.commandPair(focus.id, skill.id, activeCommand.command) : null;
   const before = catalog.before(focus.id, skill.id);
   const after = catalog.output(focus.id, skill.id);
-  const fullSize = after?.live ?? (after ? `/o/${skill.id}/${focus.id}` : null);
-  const diff = skill.style ? styleDiff(baselineStyle, skill.style) : [];
+  const install = skill.sourceRepo ? `npx skills add https://github.com/${skill.sourceRepo} --skill ${skill.id}` : null;
 
   return (
     <main className="overflow-x-clip">
@@ -56,12 +55,12 @@ export default async function SkillPage({
               <h1 className="font-display text-[48px] md:text-[64px] leading-[1.02] tracking-[-0.02em]">{skill.name}</h1>
               <p className="text-white/80 text-[15px] leading-relaxed max-w-[560px]">{skill.description}</p>
               <div className="flex gap-2 items-center flex-wrap pt-1">
-                <code className="inline-flex items-center h-9 px-3 border border-white/50 rounded-[3px] bg-black/15 font-mono text-[12px]">
-                  {skill.sourceRepo ? `npx skills add https://github.com/${skill.sourceRepo} --skill ${skill.id}` : `npx skills add ${skill.author.split(" ")[0].toLowerCase()}/${skill.id}`}
-                </code>
-                <button type="button" className="h-9 px-3 rounded-[3px] bg-white text-ink text-[13px] font-semibold">
-                  Copy
-                </button>
+                {install && (
+                  <>
+                    <code className="inline-flex items-center h-9 px-3 border border-white/50 rounded-[3px] bg-black/15 font-mono text-[12px]">{install}</code>
+                    <CopyButton text={install} className="h-9 px-3 rounded-[3px] bg-white text-ink text-[13px] font-semibold" />
+                  </>
+                )}
                 {skill.sourceUrl && (
                   <a href={skill.sourceUrl} target="_blank" rel="noreferrer" className="h-9 px-3 inline-flex items-center text-[13px] font-semibold hover:underline underline-offset-4">
                     Source →
@@ -120,17 +119,17 @@ export default async function SkillPage({
                 <div className="print md:rotate-[-0.6deg]">
                   <OutputFrame src={before?.poster ?? null} eager title="No skill" />
                 </div>
-                <figcaption className="label text-white/75">Without · no skill</figcaption>
+                <figcaption className="label text-white/75">Without · no skill<MadeBy output={before} /></figcaption>
               </figure>
               <figure className="flex flex-col gap-3">
                 <div className="print md:rotate-[0.5deg]">
                   <OutputFrame src={after?.poster ?? null} eager title={skill.name} />
                 </div>
                 <figcaption className="label text-white flex justify-between gap-3">
-                  <span>With {skill.name}</span>
-                  {fullSize && (
-                    <a href={fullSize} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
-                      {after?.live ? "Open live design ↗" : "Open full size ↗"}
+                  <span>With {skill.name}<MadeBy output={after} /></span>
+                  {after && (
+                    <a href={after.live} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
+                      Open live design ↗
                     </a>
                   )}
                 </figcaption>
@@ -190,7 +189,7 @@ export default async function SkillPage({
                   full: commandPair.base?.full ?? null,
                   poster: commandPair.base?.poster ?? null,
                   title: "Plain design",
-                  caption: <figcaption className="label text-white/75">Starting design · no skill</figcaption>,
+                  caption: <figcaption className="label text-white/75">Starting design · no skill<MadeBy output={commandPair.base} /></figcaption>,
                 }}
                 right={{
                   full: commandPair.result?.full ?? null,
@@ -198,7 +197,7 @@ export default async function SkillPage({
                   title: `After /${activeCommand.command}`,
                   caption: (
                     <figcaption className="label text-white flex justify-between gap-3">
-                      <span>After /{activeCommand.command}</span>
+                      <span>After /{activeCommand.command}<MadeBy output={commandPair.result} /></span>
                       {commandPair.result?.live && (
                         <a href={commandPair.result.live} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
                           Open live design ↗
@@ -213,32 +212,6 @@ export default async function SkillPage({
         </div>
       </div>
 
-      {diff.length > 0 && (
-      <div className="max-w-[1200px] mx-auto px-6 md:px-12 pt-14 pb-20">
-      <section className="max-w-[640px]">
-        <h2 className="font-display text-[30px] tracking-tight mb-2">What it changes</h2>
-        <div className="text-ink-3 text-[13px] mb-1">Diffed from the style tokens of both outputs.</div>
-        {diff.map((d, i) => (
-          <div
-            key={d.label}
-            className={`grid grid-cols-[140px_1fr_1fr] gap-4 py-2.5 text-[13px] items-center ${
-              i < diff.length - 1 ? "border-b border-line" : ""
-            }`}
-          >
-            <span className="label text-ink-3">{d.label}</span>
-            <span className="text-ink-2 flex items-center gap-2">
-              {d.beforeSwatch && <Swatch c={d.beforeSwatch} />}
-              {d.before}
-            </span>
-            <span className="font-medium flex items-center gap-2">
-              {d.afterSwatch && <Swatch c={d.afterSwatch} />}
-              {d.after}
-            </span>
-          </div>
-        ))}
-      </section>
-      </div>
-      )}
     </main>
   );
 }
@@ -252,8 +225,16 @@ function Row({ k, v, accent = false, last = false }: { k: string; v: React.React
   );
 }
 
-function Swatch({ c }: { c: string }) {
-  return <span className="inline-block w-4 h-4 rounded border border-black/10" style={{ background: c }} />;
+/** Which model made a design, and with which skill version if the skill has been updated since. */
+function MadeBy({ output }: { output: Output | null | undefined }) {
+  if (!output) return null;
+  return (
+    <span className="text-white/75">
+      {" "}
+      · {modelLabel(output.model)}
+      {output.olderVersion && ` · older version ${output.olderVersion}`}
+    </span>
+  );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

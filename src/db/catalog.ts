@@ -1,8 +1,6 @@
 import "server-only";
-import { BASE_RATING, skills as mockSkills } from "@/data/skills";
-import type { Style } from "@/lib/style";
 import { getAllCurrentRuns, getBaseRuns, getExamples, getPublishers, getSkillCommands, getSkills, runFileUrl } from "./queries";
-import { isVerified } from "./schema";
+import { isVerified, type RunRow } from "./schema";
 
 /** A skill as the public pages show it. */
 export interface CatalogSkill {
@@ -25,11 +23,6 @@ export interface CatalogSkill {
   license: string | null;
   installs: number | null;
   stars: number | null;
-  votes: number;
-  lift: number;
-  rating: number;
-  /** Mock style tokens, only on the placeholder skills. */
-  style: Style | null;
   /** When it was added, in ms. */
   createdAt: number;
   /** True when at least one real design has been uploaded for it. */
@@ -44,14 +37,18 @@ export interface CatalogExample {
 export interface Output {
   /** Poster image for grids and cards. */
   poster: string;
-  /** The live design, when one has been uploaded. Mock outputs have none. */
-  live: string | null;
+  /** The live design. */
+  live: string;
   /** Screenshot of the whole page, top to bottom. Runs uploaded by hand may lack one. */
-  full: string | null;
+  full: string;
+  /** ID of the model that made it. */
+  model: string;
+  /** The skill version that made it, only when the skill has been updated since. */
+  olderVersion: string | null;
 }
 
 export interface Catalog {
-  /** All skills: the ones you added first, in the order added, then the mock skills. */
+  /** All skills, in the order added. */
   skills: CatalogSkill[];
   examples: CatalogExample[];
   /** Any skill by ID, including ones with no designs yet (their page shows empty frames). */
@@ -66,23 +63,11 @@ export interface Catalog {
   cover(skillId: string): Output | null;
   /**
    * The no-skill design to compare a skill against, made by the same model as
-   * the skill's design when there is one, so only the skill differs. A skill whose design on
-   * this example is still a placeholder keeps the placeholder before as well,
-   * so mock pairs stay mock pairs until you replace them.
+   * the skill's design, so only the skill differs. Null when that model has none.
    */
   before(exampleId: string, skillId: string): Output | null;
-}
-
-const MOCK_IDS = new Set(mockSkills.map((s) => s.id));
-
-/**
- * Real uploads win. Until every slot has one, the placeholder screenshots in
- * public/mock fill the gaps for the original mock skills and the no-skill run,
- * so the site doesn't go blank. Delete the fallback when those are gone.
- */
-export function mockPoster(exampleId: string, skillId?: string): string | null {
-  if (skillId && !MOCK_IDS.has(skillId)) return null;
-  return `/mock/${exampleId}/${skillId ?? "plain"}.jpg`;
+  /** The newest no-skill design for an example, by any model. */
+  plain(exampleId: string): Output | null;
 }
 
 function relative(date: Date): string {
@@ -106,21 +91,28 @@ export async function getCatalog(): Promise<Catalog> {
 
   // Newest current run per slot wins when several models have one. Command
   // runs are kept apart from the prompt-made designs.
-  const runs = new Map<string, { hash: string; model: string }>();
-  const plainByModel = new Map<string, string>();
-  const commandRuns = new Map<string, { hash: string; baseRunId: string | null }>();
+  const runs = new Map<string, RunRow>();
+  const plainByModel = new Map<string, RunRow>();
+  const commandRuns = new Map<string, RunRow>();
   for (const run of runRows) {
     if (run.command) {
       const key = `${run.exampleId}:${run.skillId}:${run.command}`;
-      if (!commandRuns.has(key)) commandRuns.set(key, { hash: run.hash, baseRunId: run.baseRunId });
+      if (!commandRuns.has(key)) commandRuns.set(key, run);
       continue;
     }
     const key = `${run.exampleId}:${run.skillId ?? ""}`;
-    if (!runs.has(key)) runs.set(key, { hash: run.hash, model: run.model });
-    if (!run.skillId) plainByModel.set(`${run.exampleId}:${run.model}`, run.hash);
+    if (!runs.has(key)) runs.set(key, run);
+    if (!run.skillId) plainByModel.set(`${run.exampleId}:${run.model}`, run);
   }
-  const baseHashById = new Map(baseRows.map((r) => [r.id, r.hash]));
-  const real = (hash: string): Output => ({ poster: runFileUrl(hash, "poster.jpg"), live: runFileUrl(hash, "index.html"), full: `${runFileUrl(hash, "full.jpg")}?v=2` });
+  const baseById = new Map(baseRows.map((r) => [r.id, r]));
+  const commitBySkill = new Map(skillRows.map((s) => [s.id, s.sourceCommit]));
+  const real = (run: RunRow): Output => ({
+    poster: runFileUrl(run.hash, "poster.jpg"),
+    live: runFileUrl(run.hash, "index.html"),
+    full: `${runFileUrl(run.hash, "full.jpg")}?v=2`,
+    model: run.model,
+    olderVersion: run.skillId && run.skillCommit && run.skillCommit !== commitBySkill.get(run.skillId) ? run.skillVersion : null,
+  });
   const withDesigns = new Set(runRows.map((r) => r.skillId).filter(Boolean));
   const publisherById = new Map(publisherRows.map((p) => [p.id, p]));
 
@@ -146,21 +138,14 @@ export async function getCatalog(): Promise<Catalog> {
         license: s.license,
         installs: s.installs,
         stars: s.stars,
-        votes: s.votes,
-        lift: s.lift,
-        rating: BASE_RATING + s.lift,
-        style: s.style ?? null,
         hasDesigns: withDesigns.has(s.id),
       };
     })
-    // Skills you added come first, oldest first; the placeholder mock skills follow.
-    .sort((a, b) => Number(MOCK_IDS.has(a.id)) - Number(MOCK_IDS.has(b.id)) || (MOCK_IDS.has(a.id) ? b.lift - a.lift : a.createdAt - b.createdAt));
+    .sort((a, b) => a.createdAt - b.createdAt);
 
   function find(exampleId: string, skillId?: string): Output | null {
     const run = runs.get(`${exampleId}:${skillId ?? ""}`);
-    if (run) return real(run.hash);
-    const poster = mockPoster(exampleId, skillId);
-    return poster ? { poster, live: null, full: null } : null;
+    return run ? real(run) : null;
   }
 
   const examples = exampleRows.map((e) => ({ id: e.id, label: e.label }));
@@ -173,10 +158,11 @@ export async function getCatalog(): Promise<Catalog> {
     commands: (skillId) => commandRows.filter((c) => c.skillId === skillId).map((c) => ({ command: c.command, description: c.description })),
     commandPair(exampleId, skillId, command) {
       const run = commandRuns.get(`${exampleId}:${skillId}:${command}`);
-      const baseHash = run?.baseRunId ? baseHashById.get(run.baseRunId) : undefined;
       // Until a result is uploaded, both sides stay placeholders.
       if (!run) return { base: null, result: null };
-      return { base: baseHash ? real(baseHash) : find(exampleId), result: real(run.hash) };
+      // If the starting design was deleted, only another by the same model can stand in for it.
+      const base = (run.baseRunId && baseById.get(run.baseRunId)) || plainByModel.get(`${exampleId}:${run.model}`);
+      return { base: base ? real(base) : null, result: real(run) };
     },
     output: (exampleId, skillId) => find(exampleId, skillId),
     cover(skillId) {
@@ -188,12 +174,10 @@ export async function getCatalog(): Promise<Catalog> {
     },
     before(exampleId, skillId) {
       const run = runs.get(`${exampleId}:${skillId}`);
-      if (!run) {
-        const poster = mockPoster(exampleId);
-        if (poster && MOCK_IDS.has(skillId)) return { poster, live: null, full: null };
-      }
-      const sameModel = run && plainByModel.get(`${exampleId}:${run.model}`);
-      return sameModel ? real(sameModel) : find(exampleId);
+      if (!run) return find(exampleId);
+      const sameModel = plainByModel.get(`${exampleId}:${run.model}`);
+      return sameModel ? real(sameModel) : null;
     },
+    plain: (exampleId) => find(exampleId),
   };
 }

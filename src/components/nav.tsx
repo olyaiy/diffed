@@ -29,14 +29,6 @@ export function Nav() {
           <Link href="/#method" className={`${link} hidden sm:inline`}>
             Method
           </Link>
-          <a
-            href="#"
-            className={`inline-flex items-center h-[30px] px-3 rounded-[3px] font-semibold ${
-              onMat ? "bg-white text-ink" : "bg-ink text-white"
-            }`}
-          >
-            Submit a skill
-          </a>
         </div>
       </div>
     </nav>

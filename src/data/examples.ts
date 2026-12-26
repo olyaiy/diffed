@@ -17,7 +17,3 @@ export const examples: Example[] = [
 
 /** Every output is a desktop page shown in the same frame. */
 export const FRAME = { width: 1600, height: 1138 };
-
-export function getExample(id: string): Example | undefined {
-  return examples.find((e) => e.id === id);
-}

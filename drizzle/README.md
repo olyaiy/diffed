@@ -12,7 +12,7 @@ npm run db:migrate    # applies it to Neon (uses DATABASE_URL_ADMIN)
 ## First-time setup
 
 1. Create a Neon project and copy the owner connection string into `DATABASE_URL_ADMIN`.
-2. Run `npm run db:migrate`, then `npm run db:seed`.
+2. Run `npm run db:migrate`, then `npm run db:seed` to load the examples.
 3. Create a read-only role for the web app. In the Neon console, add a role named `diffed_reader`, then run this in the SQL editor:
 
    ```sql

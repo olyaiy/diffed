@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import type { Style } from "@/lib/style";
 
 /**
  * Who publishes skills. A skill is verified when it was imported from a repo
@@ -24,7 +23,7 @@ export const publishers = pgTable("publishers", {
  * so runs record which version made them.
  */
 export const skills = pgTable("skills", {
-  id: text().primaryKey(), // slug, e.g. "swiss-grid"
+  id: text().primaryKey(), // slug, e.g. "impeccable"
   name: text().notNull(),
   author: text().notNull(),
   category: text().$type<"Layout" | "Typography" | "Theme" | "Style">().notNull(),
@@ -46,11 +45,6 @@ export const skills = pgTable("skills", {
   statsUpdatedAt: timestamp({ withTimezone: true }),
   /** Full SKILL.md, shown on the skill page. */
   skillMd: text(),
-  /** Placeholder ranking numbers until real voting exists. */
-  votes: integer().notNull().default(0),
-  lift: integer().notNull().default(0),
-  /** Mock preview tokens used by the current UI. Drop once real outputs replace them. */
-  style: jsonb().$type<Style>(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   /** When the skill was added. Real skills are listed in this order. */
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -123,6 +117,10 @@ export const runs = pgTable(
     /** Null is the plain run, made with no skill. */
     skillId: text().references(() => skills.id, { onDelete: "cascade" }),
     skillVersion: text(),
+    /** The imported commit whose files made this design (see skill_files). Null when it isn't known. */
+    skillCommit: text(),
+    /** Exact prompt the model was given, which can differ from the example's. Null when it isn't known. */
+    prompt: text(),
     /** Null for a design made from the example's prompt; otherwise the command run on `baseRunId`. */
     command: text(),
     /** The design a command started from (the plain design at upload time). */

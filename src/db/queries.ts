@@ -14,7 +14,7 @@ export const CATALOG_TAG = "catalog";
 const cached = <A extends unknown[], R>(key: string, fn: (...args: A) => Promise<R>) =>
   unstable_cache(fn, [key], { tags: [CATALOG_TAG] });
 
-export const getSkills = cached("skills", () => db().select().from(skills).orderBy(desc(skills.lift)));
+export const getSkills = cached("skills", () => db().select().from(skills).orderBy(asc(skills.createdAt)));
 
 export const getSkill = cached("skill", async (id: string) => {
   const [row] = await db().select().from(skills).where(eq(skills.id, id));

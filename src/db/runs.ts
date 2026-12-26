@@ -1,7 +1,7 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
 import * as schema from "./schema";
-import { runs } from "./schema";
+import { runs, skillFiles } from "./schema";
 
 type Db = NeonHttpDatabase<typeof schema>;
 
@@ -16,6 +16,43 @@ function slot(exampleId: string, skillId: string | null, model: string, command:
 }
 
 /**
+ * The current plain design a command run started from. Only one made by the
+ * same model counts, so the before and after differ by the command alone.
+ */
+export async function findBaseRunId(db: Db, exampleId: string, model: string): Promise<string | null> {
+  const [base] = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .where(and(slot(exampleId, null, model), eq(runs.isCurrent, true)))
+    .orderBy(desc(runs.createdAt))
+    .limit(1);
+  return base?.id ?? null;
+}
+
+/**
+ * Which imported commit of a skill these files are, given path → git blob hash.
+ * Every file has to match. When none does, `closest` says what differs.
+ * Null when the skill has no stored files (it was added by hand).
+ */
+export async function findSkillCommit(
+  db: Db,
+  skillId: string,
+  files: Record<string, string>,
+): Promise<{ commit: string } | { commit: null; closest: { commit: string; paths: string[] } } | null> {
+  const rows = await db.select().from(skillFiles).where(eq(skillFiles.skillId, skillId));
+  const byCommit = new Map<string, Map<string, string>>();
+  for (const r of rows) byCommit.set(r.commit, (byCommit.get(r.commit) ?? new Map()).set(r.path, r.blobSha));
+
+  let closest: { commit: string; paths: string[] } | null = null;
+  for (const [commit, stored] of byCommit) {
+    const paths = [...new Set([...stored.keys(), ...Object.keys(files)])].filter((p) => stored.get(p) !== files[p]);
+    if (paths.length === 0) return { commit };
+    if (!closest || paths.length < closest.paths.length) closest = { commit, paths };
+  }
+  return closest && { commit: null, closest };
+}
+
+/**
  * Insert a run and make it the current one for its slot, in one atomic batch.
  * Shared by the ingest script and the admin upload form.
  */
@@ -25,6 +62,8 @@ export async function insertCurrentRun(
     exampleId: string;
     skillId: string | null;
     skillVersion: string | null;
+    skillCommit: string | null;
+    prompt: string | null;
     model: string;
     hash: string;
     command?: string | null;

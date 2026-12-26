@@ -1,16 +1,17 @@
 "use server";
 
 import { createHash } from "node:crypto";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { writerDb } from "@/db/admin";
 import { CATALOG_TAG } from "@/db/queries";
-import { insertCurrentRun, makeRunCurrent } from "@/db/runs";
-import { examples, runs, skillCommands, skills } from "@/db/schema";
+import { findBaseRunId, insertCurrentRun, makeRunCurrent } from "@/db/runs";
+import { examples, runs, skillCommands, skillFiles, skills } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createSessionToken, passwordMatches, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/admin/session";
+import { UNKNOWN_MODEL } from "@/lib/model";
 import { deleteRunFiles, putRunFile } from "@/lib/r2";
 import { fetchStats } from "@/lib/skills/stats";
 import { CATEGORIES, importSkillFromGitHub, type Category } from "@/lib/skills/import";
@@ -75,7 +76,7 @@ export async function saveSkill(_prev: FormState, form: FormData): Promise<FormS
     skillMd: text(form, "skillMd") || null,
   };
 
-  if (!SLUG.test(values.id)) return { error: "ID must be lowercase letters, numbers and hyphens, like swiss-grid." };
+  if (!SLUG.test(values.id)) return { error: "ID must be lowercase letters, numbers and hyphens, like frontend-design." };
   if (!values.name || !values.author || !values.version || !values.description) {
     return { error: "Name, author, version and description are all required." };
   }
@@ -184,7 +185,8 @@ export async function uploadRun(_prev: FormState, form: FormData): Promise<FormS
   const html = form.get("html");
   const poster = form.get("poster");
 
-  if (!model) return { error: "Say which model made this design, or \"manual\"." };
+  if (!model || model === UNKNOWN_MODEL) return { error: "Say which model made this design." };
+  if (!/^[a-z0-9][a-z0-9._:/-]*$/.test(model)) return { error: "Use the model's ID, like claude-opus-5-5." };
   if (!(html instanceof File) || html.size === 0) return { error: "Choose the design's index.html." };
   if (!(poster instanceof File) || poster.size === 0) return { error: "Choose a poster image." };
   if (!html.name.endsWith(".html") || html.size > MAX_HTML) return { error: "The design must be an .html file under 8 MB." };
@@ -197,11 +199,27 @@ export async function uploadRun(_prev: FormState, form: FormData): Promise<FormS
   if (!example) return { error: "That example doesn't exist." };
   if (command && !skillId) return { error: "A command design must belong to a skill." };
   let skillVersion: string | null = null;
+  let skillCommit: string | null = null;
   if (skillId) {
     const [skill] = await db.select().from(skills).where(eq(skills.id, skillId));
     if (!skill) return { error: "That skill doesn't exist." };
-    skillVersion = skill.version;
+    const commits = await db.selectDistinct({ commit: skillFiles.commit }).from(skillFiles).where(eq(skillFiles.skillId, skillId));
+    if (commits.length === 0) {
+      skillVersion = skill.version; // added by hand, so there's only the version you typed
+    } else {
+      const picked = text(form, "skillCommit");
+      if (!picked) return { error: "Say which version of the skill made this design." };
+      if (picked !== "unknown") {
+        if (!commits.some((c) => c.commit === picked)) return { error: "That version of the skill isn't stored." };
+        skillCommit = picked;
+        skillVersion = picked === skill.sourceCommit ? skill.version : picked.slice(0, 7);
+      }
+    }
   }
+
+  // A command changes an existing design; record the plain design it started from.
+  const baseRunId = command ? await findBaseRunId(db, exampleId, model) : null;
+  if (command && !baseRunId) return { error: `There's no plain ${example.label} design by ${model} to compare with. Upload that one first.` };
 
   const htmlBytes = new Uint8Array(await html.arrayBuffer());
   const hash = createHash("sha256").update(htmlBytes).digest("hex").slice(0, 16);
@@ -212,18 +230,7 @@ export async function uploadRun(_prev: FormState, form: FormData): Promise<FormS
     putRunFile(hash, "index.html", htmlBytes),
     putRunFile(hash, "poster.jpg", new Uint8Array(await poster.arrayBuffer()), poster.type),
   ]);
-  // A command changes an existing design; record the plain design it started from.
-  let baseRunId: string | null = null;
-  if (command) {
-    const [base] = await db
-      .select({ id: runs.id })
-      .from(runs)
-      .where(and(eq(runs.exampleId, exampleId), isNull(runs.skillId), isNull(runs.command), eq(runs.isCurrent, true)))
-      .orderBy(desc(runs.createdAt))
-      .limit(1);
-    baseRunId = base?.id ?? null;
-  }
-  await insertCurrentRun(db, { exampleId, skillId, skillVersion, model, hash, command, baseRunId });
+  await insertCurrentRun(db, { exampleId, skillId, skillVersion, skillCommit, prompt: text(form, "prompt") || null, model, hash, command, baseRunId });
 
   refreshSite();
   return { ok: "Uploaded and made current." };

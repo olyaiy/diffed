@@ -4,9 +4,8 @@
  *
  *   npm run scan-skill -- ./path/to/skill
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import { type Finding, scanSkillFiles, type SkillFile } from "../src/lib/skills/scan";
+import { scanSkillFiles } from "../src/lib/skills/scan";
+import { readSkillFolder } from "./lib/skill-folder";
 
 const root = process.argv[2];
 if (!root) {
@@ -14,16 +13,7 @@ if (!root) {
   process.exit(1);
 }
 
-const files: SkillFile[] = [];
-const links: Finding[] = [];
-(function walk(dir: string) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full);
-    else if (entry.isFile()) files.push({ path: relative(root, full), bytes: readFileSync(full) });
-    else links.push({ path: relative(root, full), reason: "is a link or special file, so its contents can't be checked" });
-  }
-})(root);
+const { files, links } = readSkillFolder(root);
 
 if (!files.some((f) => f.path === "SKILL.md")) {
   console.error(`✗ ${root} has no SKILL.md.`);

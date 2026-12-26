@@ -8,7 +8,9 @@
 # user would type it in prompt.txt ("/impeccable polish index.html"), and pass the
 # arguments ("polish index.html"); ingest with --command polish.
 #
-# Then upload it:  npm run ingest -- --example <id> --skill <id|plain> --model claude-opus-5-5 --src <workdir>/index.html
+# Then upload it:  npm run ingest -- --example <id> --skill <id|plain> --src <workdir>/index.html
+# It reads the model from <workdir>.log.jsonl, and the prompt and skill version from
+# <workdir>.run.json. This script saves both.
 #
 # What keeps it clean:
 # - CLAUDE_CONFIG_DIR: a config folder used only for these runs (default ~/diffed-runs/config).
@@ -49,8 +51,12 @@ if [ -n "$SKILL_DIR" ]; then
   EXTRA=(--append-system-prompt-file "$INVOKED")
 fi
 
+# Before the run, so nothing the run does to the skill's files can change the record.
+"$REPO/node_modules/.bin/tsx" "$REPO/scripts/record-run.ts" "$WORK.run.json" "$PROMPT" "$SKILL_DIR"
+
+PROMPT_TEXT="$(cat "$PROMPT")"
 cd "$WORK"
-CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1 CLAUDE_CONFIG_DIR="$CONFIG" claude -p "$(cat "$PROMPT")" \
+CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1 CLAUDE_CONFIG_DIR="$CONFIG" claude -p "$PROMPT_TEXT" \
   --model "$MODEL" \
   --safe-mode --strict-mcp-config --no-session-persistence \
   --tools "Read,Write,Edit,Bash,Glob,Grep" \

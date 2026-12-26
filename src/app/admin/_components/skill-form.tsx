@@ -18,7 +18,7 @@ export function SkillForm({ skill }: { skill?: SkillRow }) {
       {skill && <input type="hidden" name="originalId" value={skill.id} />}
 
       <div className="grid gap-5 md:grid-cols-2">
-        <Field label="ID" htmlFor="id" hint={editing ? "Used in URLs. Can't change." : "Used in URLs, e.g. swiss-grid."}>
+        <Field label="ID" htmlFor="id" hint={editing ? "Used in URLs. Can't change." : "Used in URLs, e.g. frontend-design."}>
           <input id="id" name="id" required defaultValue={skill?.id} readOnly={editing} pattern="[a-z0-9]+(-[a-z0-9]+)*" className={`${input} ${editing ? "bg-ground-2 text-ink-3" : ""}`} />
         </Field>
         <Field label="Name" htmlFor="name">

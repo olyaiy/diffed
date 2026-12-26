@@ -1,11 +1,16 @@
 /**
  * Turns one AI-written React design into a run on the site.
  *
- *   npm run ingest -- --example fintech --skill swiss-grid --model claude-opus-5-5 --src ./out/App.tsx
+ *   npm run ingest -- --example fintech --skill impeccable --src ./out/index.html
  *   npm run ingest -- --example fintech --skill plain ...      (the no-skill run)
  *   npm run ingest -- ... --dry                                (build + screenshot only, nothing uploaded)
  *   npm run ingest -- ... --src ./out/index.html               (a finished page: skips the build)
  *   npm run ingest -- ... --command polish                     (the skill's /polish applied to the plain design)
+ *
+ * clean-run.sh saves two files next to the work folder: a log, which names the
+ * model, and a record of the prompt and skill files. They're checked and saved
+ * with the run. For a design made some other way, pass what's missing:
+ * --model <id>, --prompt <file> and, with a skill, --skill-dir <folder>.
  *
  * --src is App.tsx, or a folder holding App.tsx plus any other files it
  * imports. An optional deps.json in that folder ({ "framer-motion": "^12" })
@@ -22,11 +27,13 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { and, desc, eq, isNull } from "drizzle-orm";
-import { insertCurrentRun } from "../src/db/runs";
-import { examples, runs, skills } from "../src/db/schema";
+import { eq } from "drizzle-orm";
+import { findBaseRunId, findSkillCommit, insertCurrentRun } from "../src/db/runs";
+import { examples, runs, skills, type SkillRow } from "../src/db/schema";
 import { adminDb } from "./lib/db";
 import { revalidateSite } from "./lib/revalidate";
+import { modelsInLog, runLogFor } from "./lib/run-log";
+import { makeRunRecord, readRunRecord, type RunRecord } from "./lib/run-record";
 
 const TEMPLATE = resolve("ingest/template");
 
@@ -46,35 +53,52 @@ const { values: args } = parseArgs({
     model: { type: "string" },
     src: { type: "string" },
     command: { type: "string" },
+    prompt: { type: "string" },
+    "skill-dir": { type: "string" },
     dry: { type: "boolean", default: false },
   },
 });
 
 async function main() {
-  if (!args.example || !args.skill || !args.model || !args.src) {
-    fail("Usage: npm run ingest -- --example <id> --skill <id|plain> --model <model> --src <App.tsx, folder or .html> [--command <name>] [--dry]");
+  if (!args.example || !args.skill || !args.src) {
+    fail("Usage: npm run ingest -- --example <id> --skill <id|plain> --src <App.tsx, folder or .html> [--command <name>] [--model <id>] [--prompt <file>] [--skill-dir <folder>] [--dry]");
   }
   if (!existsSync(join(TEMPLATE, "node_modules"))) {
     fail("Build template isn't installed. Run: npm --prefix ingest/template install && npx --prefix ingest/template playwright install chromium");
   }
+
+  const src = resolve(args.src);
+  if (!existsSync(src)) fail(`--src not found: ${src}`);
+  const model = findModel(src);
 
   // 1. Check the example and skill exist.
   const [example] = await adminDb.select().from(examples).where(eq(examples.id, args.example));
   if (!example) fail(`No example "${args.example}". Add it to the database first.`);
 
   const skillId = args.skill === "plain" ? null : args.skill;
-  let skillVersion: string | null = null;
+  const record = findRecord(src, skillId !== null);
+  let version: { skillVersion: string | null; skillCommit: string | null } = { skillVersion: null, skillCommit: null };
   if (skillId) {
     const [skill] = await adminDb.select().from(skills).where(eq(skills.id, skillId));
     if (!skill) fail(`No skill "${skillId}". Add it to the database first.`);
-    skillVersion = skill.version;
+    version = await findVersion(skill, record);
   }
   const command = args.command?.replace(/^\//, "").toLowerCase() || null;
   if (command && !skillId) fail("A command design must belong to a skill.");
+  // A command changes an existing design; record the plain design it started from.
+  const baseRunId = command ? await findBaseRunId(adminDb, example.id, model) : null;
+  if (command && !baseRunId) fail(`No plain ${example.id} design by ${model} to compare with. Ingest that one first.`);
+
+  // A skill is compared with the plain design, so both should have had the same prompt.
+  if (skillId && !command) {
+    const plainId = await findBaseRunId(adminDb, example.id, model);
+    const [plain] = plainId ? await adminDb.select({ prompt: runs.prompt }).from(runs).where(eq(runs.id, plainId)) : [];
+    if (plain?.prompt && plain.prompt !== record.prompt) {
+      console.warn(`! This design's prompt differs from the plain ${example.id} design's, so the comparison isn't fair until one is redone.`);
+    }
+  }
 
   // 2. A finished .html page is used as is; anything else is built with Vite.
-  const src = resolve(args.src);
-  if (!existsSync(src)) fail(`--src not found: ${src}`);
   const work = join(TEMPLATE, ".work", `${example.id}-${args.skill}${args.command ? `-${args.command}` : ""}-${Date.now()}`);
   mkdirSync(work, { recursive: true });
   const htmlPath = join(work, "dist/index.html");
@@ -129,24 +153,58 @@ async function main() {
 
   // 8. Record the run and make it current, in one atomic batch.
   step("Writing run to Neon");
-  // A command changes an existing design; record the plain design it started from.
-  let baseRunId: string | null = null;
-  if (command) {
-    const [base] = await adminDb
-      .select({ id: runs.id })
-      .from(runs)
-      .where(and(eq(runs.exampleId, example.id), isNull(runs.skillId), isNull(runs.command), eq(runs.isCurrent, true)))
-      .orderBy(desc(runs.createdAt))
-      .limit(1);
-    baseRunId = base?.id ?? null;
-  }
-  const runId = await insertCurrentRun(adminDb, { exampleId: example.id, skillId, skillVersion, model: args.model, hash, command, baseRunId });
+  const runId = await insertCurrentRun(adminDb, { exampleId: example.id, skillId, ...version, prompt: record.prompt, model, hash, command, baseRunId });
 
   rmSync(work, { recursive: true, force: true });
   await revalidateSite();
 
   const base = process.env.NEXT_PUBLIC_OUTPUTS_URL?.replace(/\/$/, "");
   console.log(`\n✓ Run ${runId} is live.\n  ${base}/runs/${hash}/index.html\n  ${base}/runs/${hash}/poster.jpg`);
+}
+
+/** The model that made the design: what the run's log says, else --model. Stops if they disagree. */
+function findModel(src: string): string {
+  const log = runLogFor(src);
+  if (!log) {
+    if (!args.model) fail("There's no clean-run log next to this design, so say which model made it with --model <id>.");
+    return args.model;
+  }
+  const models = modelsInLog(log);
+  if (models.length === 0) fail(`The log names no model, so the run probably failed: ${log}`);
+  if (models.length > 1) fail(`More than one model worked on this design (${models.join(", ")}): ${log}`);
+  if (args.model && args.model !== models[0]) fail(`You passed --model ${args.model}, but the log says ${models[0]}: ${log}`);
+  step(`Made by ${models[0]}, from its log`);
+  return models[0];
+}
+
+/** What the run was given: clean-run's record, else --prompt and --skill-dir. */
+function findRecord(src: string, withSkill: boolean): RunRecord {
+  const saved = readRunRecord(src);
+  if (saved && (args.prompt || args["skill-dir"])) fail("This design has a clean-run record, so leave out --prompt and --skill-dir.");
+  if (!saved && !args.prompt) fail("There's no clean-run record next to this design, so pass the prompt it was given with --prompt <file>.");
+  if (!saved && withSkill && !args["skill-dir"]) fail("There's no clean-run record next to this design, so pass the skill files it used with --skill-dir <folder>.");
+  const record = saved ?? makeRunRecord(resolve(args.prompt!), withSkill ? resolve(args["skill-dir"]!) : undefined);
+  if (withSkill && !record.skill) fail("The record says this design was made with no skill. Use --skill plain.");
+  if (!withSkill && record.skill) fail("The record says this design was made with a skill, so it can't be the plain one.");
+  return record;
+}
+
+/** Works out which imported version of the skill made the design, from the files it used. */
+async function findVersion(skill: SkillRow, record: RunRecord): Promise<{ skillVersion: string; skillCommit: string | null }> {
+  const match = await findSkillCommit(adminDb, skill.id, record.skill!.files);
+  if (!match) {
+    console.warn(`! ${skill.id} wasn't imported from GitHub, so its files can't be checked. Saving version ${skill.version}.`);
+    return { skillVersion: skill.version, skillCommit: null };
+  }
+  if (match.commit === null) {
+    const { commit, paths } = match.closest;
+    fail(
+      `The files this design used aren't any imported version of ${skill.id}. Closest is ${commit.slice(0, 7)}, where ${paths.length} differ: ${paths.slice(0, 5).join(", ")}${paths.length > 5 ? "…" : ""}`,
+    );
+  }
+  const skillVersion = match.commit === skill.sourceCommit ? skill.version : (record.skill!.version ?? match.commit.slice(0, 7));
+  step(`Made with ${skill.id} ${skillVersion} (${match.commit.slice(0, 7)}), all ${Object.keys(record.skill!.files).length} files match`);
+  return { skillVersion, skillCommit: match.commit };
 }
 
 /** Builds a React design (App.tsx or a folder) into work/dist/index.html. Returns the App file. */

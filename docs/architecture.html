@@ -190,8 +190,8 @@
       <h1>Diffed: system architecture</h1>
     </div>
     <div><div class="tb-label">Drawing</div><div class="tb-value">ARCH-01</div></div>
-    <div><div class="tb-label">Revision</div><div class="tb-value">A · draft</div></div>
-    <div><div class="tb-label">Date</div><div class="tb-value">2026-11-11</div></div>
+    <div><div class="tb-label">Revision</div><div class="tb-value">B</div></div>
+    <div><div class="tb-label">Date</div><div class="tb-value">2026-12-25</div></div>
     <div><div class="tb-label">Scale</div><div class="tb-value">not to scale</div></div>
   </header>
 
@@ -201,12 +201,12 @@
       <span class="sheet-no">Sheet 1 of 3</span>
       <h2>How a design gets from a skill to a browser</h2>
     </div>
-    <p class="lede">You add skills by hand and run every model yourself on your own machine. Each run produces one self-contained HTML file. Storage holds the files and a database row per run. The site shows a screenshot on grids and loads the live design in an iframe only when someone opens it.</p>
+    <p class="lede">Skills are imported from GitHub at a fixed commit. You run the model on your own machine, with and without the skill. Each run produces one self-contained HTML file, plus a record of the model, prompt and skill files behind it. The site shows screenshots and links to the live design.</p>
 
     <div class="drawing">
       <svg viewBox="0 0 1200 760" role="img" aria-labelledby="d1t d1d">
         <title id="d1t">Diffed architecture flow</title>
-        <desc id="d1d">Local pipeline: skill and brief files feed generate, build, capture and ingest steps. Ingest writes to Postgres and blob storage. The Next.js app reads Postgres; the blob CDN serves output files. The browser shows posters on grids and iframes on detail pages.</desc>
+        <desc id="d1d">Local pipeline: a skill folder and a prompt feed the generate step. Ingest then builds, captures, checks and saves the design, writing to Neon Postgres and Cloudflare R2. The Next.js app reads Postgres and imports skills from GitHub; R2 serves the designs. The browser shows screenshots and opens live designs in a new tab.</desc>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10" fill="none" stroke="#1f4fd1" stroke-width="1.6" stroke-linejoin="round"/>
@@ -234,77 +234,82 @@
 
         <!-- A1 inputs -->
         <rect class="box" x="90" y="90" width="270" height="84"/>
-        <text class="t-title" x="104" y="112">Inputs, kept in the repo</text>
-        <text class="t-mono" x="104" y="136">skills/&lt;id&gt;/SKILL.md</text>
-        <text class="t-mono" x="104" y="156">briefs/&lt;id&gt;.md</text>
-        <text class="t-sub" x="246" y="136">added by hand</text>
-        <text class="t-sub" x="246" y="156">prompt, w × h</text>
+        <text class="t-title" x="104" y="112">Inputs</text>
+        <text class="t-mono" x="104" y="136">skill folder</text>
+        <text class="t-mono" x="104" y="156">prompt.txt</text>
+        <text class="t-sub" x="206" y="136">an imported commit</text>
+        <text class="t-sub" x="206" y="156">same for every skill</text>
 
         <path class="flow" d="M225 174 V 212"/>
 
         <!-- A2 generate -->
         <rect class="box" x="90" y="214" width="270" height="70"/>
         <text class="t-title" x="104" y="238">1 · Generate</text>
-        <text class="t-mono" x="104" y="258">model × (skill, plain)</text>
-        <text class="t-sub" x="104" y="276">writes App.tsx + deps.json</text>
+        <text class="t-mono" x="104" y="258">scripts/clean-run.sh</text>
+        <text class="t-sub" x="104" y="276">index.html + log + run record</text>
 
         <path class="flow" d="M225 284 V 322"/>
 
         <!-- A3 build -->
         <rect class="box" x="90" y="324" width="270" height="70"/>
         <text class="t-title" x="104" y="348">2 · Build</text>
-        <text class="t-mono" x="104" y="368">Vite · React 19 · Tailwind</text>
-        <text class="t-sub" x="104" y="386">singlefile plugin → index.html</text>
+        <text class="t-mono" x="104" y="368">Vite → one index.html</text>
+        <text class="t-sub" x="104" y="386">only for React designs</text>
 
         <path class="flow" d="M225 394 V 432"/>
 
         <!-- A4 capture -->
         <rect class="box" x="90" y="434" width="270" height="70"/>
         <text class="t-title" x="104" y="458">3 · Capture</text>
-        <text class="t-mono" x="104" y="478">Playwright at brief w × h</text>
-        <text class="t-sub" x="104" y="496">screenshot → poster.jpg</text>
+        <text class="t-mono" x="104" y="478">Playwright, example w × h</text>
+        <text class="t-sub" x="104" y="496">poster.jpg and full.jpg</text>
 
         <path class="flow" d="M225 504 V 542"/>
 
         <!-- A5 ingest -->
         <rect class="box" x="90" y="544" width="270" height="70"/>
-        <text class="t-title" x="104" y="568">4 · Ingest</text>
-        <text class="t-mono" x="104" y="588">npm run ingest</text>
+        <text class="t-title" x="104" y="568">4 · Check and save</text>
+        <text class="t-mono" x="104" y="588">model, prompt, commit</text>
         <text class="t-sub" x="104" y="606">upload files, write rows</text>
 
         <!-- bracket: one script -->
-        <path class="stroke-thin" d="M374 220 h8 v388 h-8"/>
-        <text class="t-hand" x="90" y="660">Steps 1 to 4 are one script</text>
-        <text class="t-hand" x="90" y="684">you run per brief and skill.</text>
+        <path class="stroke-thin" d="M364 330 h8 v278 h-8"/>
+        <text class="t-hand" x="90" y="660">Steps 2 to 4 are one script:</text>
+        <text class="t-hand" x="90" y="684">npm run ingest</text>
 
         <!-- B1 postgres cylinder -->
         <g>
           <path class="box" d="M470 122 V 318 A 125 18 0 0 0 720 318 V 122"/>
           <ellipse class="box" cx="595" cy="122" rx="125" ry="18"/>
         </g>
-        <text class="t-title" x="490" y="170">Postgres</text>
-        <text class="t-mono" x="490" y="200">skills</text>
-        <text class="t-sub" x="550" y="200">id, name, version…</text>
-        <line class="stroke-thin" x1="490" y1="212" x2="700" y2="212" stroke-dasharray="3 4"/>
-        <text class="t-mono" x="490" y="234">briefs</text>
-        <text class="t-sub" x="550" y="234">id, prompt, w, h</text>
-        <line class="stroke-thin" x1="490" y1="246" x2="700" y2="246" stroke-dasharray="3 4"/>
-        <text class="t-mono" x="490" y="268">runs</text>
-        <text class="t-sub" x="550" y="268">skill × brief × model</text>
-        <text class="t-sub" x="490" y="300">metadata only, no HTML</text>
+        <text class="t-title" x="490" y="164">Neon Postgres</text>
+        <text class="t-mono" x="490" y="188">skills</text>
+        <text class="t-sub" x="606" y="188">source, commit</text>
+        <text class="t-mono" x="490" y="209">skill_files</text>
+        <text class="t-sub" x="606" y="209">per commit</text>
+        <text class="t-mono" x="490" y="230">skill_commands</text>
+        <text class="t-sub" x="606" y="230">/polish…</text>
+        <text class="t-mono" x="490" y="251">publishers</text>
+        <text class="t-sub" x="606" y="251">name, verified</text>
+        <text class="t-mono" x="490" y="272">examples</text>
+        <text class="t-sub" x="606" y="272">prompt, w, h</text>
+        <text class="t-mono" x="490" y="293">runs</text>
+        <text class="t-sub" x="606" y="293">one per design</text>
+        <text class="t-sub" x="490" y="318">no HTML in the database</text>
 
         <!-- B2 blob -->
         <path class="box" d="M470 470 H 700 L 720 490 V 640 H 470 Z"/>
         <path class="stroke-thin" d="M700 470 V 490 H 720"/>
-        <text class="t-title" x="490" y="500">Blob storage</text>
-        <text class="t-sub" x="490" y="520">R2 or Vercel Blob</text>
-        <text class="t-mono" x="490" y="550">runs/&lt;hash&gt;/</text>
-        <text class="t-mono" x="510" y="572">index.html</text>
-        <text class="t-mono" x="510" y="592">poster.jpg</text>
-        <text class="t-mono" x="510" y="612">App.tsx</text>
-        <text class="t-sub" x="610" y="572">the design</text>
-        <text class="t-sub" x="610" y="592">for grids</text>
-        <text class="t-sub" x="610" y="612">source</text>
+        <text class="t-title" x="490" y="500">Cloudflare R2</text>
+        <text class="t-mono" x="490" y="526">runs/&lt;hash&gt;/</text>
+        <text class="t-mono" x="506" y="546">index.html</text>
+        <text class="t-sub" x="606" y="546">the design</text>
+        <text class="t-mono" x="506" y="566">poster.jpg</text>
+        <text class="t-sub" x="606" y="566">first screen</text>
+        <text class="t-mono" x="506" y="586">full.jpg</text>
+        <text class="t-sub" x="606" y="586">whole page</text>
+        <text class="t-mono" x="490" y="610">skill-files/&lt;blob&gt;</text>
+        <text class="t-mono" x="490" y="630">publisher-logos/</text>
 
         <!-- ingest -> storage -->
         <path class="flow" d="M360 572 H 404 V 280 H 468"/>
@@ -317,10 +322,9 @@
         <!-- C1 next app -->
         <rect class="box" x="840" y="100" width="290" height="120"/>
         <text class="t-title" x="854" y="124">Next.js app</text>
-        <text class="t-sub" x="960" y="124">diffed.app</text>
-        <text class="t-mono" x="854" y="152">/   /s/[skill]   /b/[brief]</text>
-        <text class="t-sub" x="854" y="176">server components query Postgres</text>
-        <text class="t-sub" x="854" y="196">and link to files by hash</text>
+        <text class="t-mono" x="854" y="152">/  /skills  /s/[skill]  /admin</text>
+        <text class="t-sub" x="854" y="176">pages read Postgres through a cache</text>
+        <text class="t-sub" x="854" y="196">/admin imports skills from GitHub</text>
 
         <path class="flow" d="M722 160 H 838"/>
         <rect class="tag-bg" x="758" y="142" width="44" height="16"/>
@@ -333,12 +337,12 @@
         <circle class="dot" cx="866" cy="311" r="3"/>
         <circle class="dot" cx="878" cy="311" r="3"/>
         <text class="t-sub" x="894" y="315">browser</text>
-        <text class="t-mono" x="854" y="348">grid</text>
-        <text class="t-sub" x="920" y="348">&lt;img&gt; poster, lazy</text>
-        <text class="t-mono" x="854" y="374">detail</text>
-        <text class="t-sub" x="920" y="374">&lt;iframe&gt; on click</text>
-        <text class="t-sub" x="920" y="394">real viewport w × h,</text>
-        <text class="t-sub" x="920" y="412">scaled to fit with transform</text>
+        <text class="t-mono" x="854" y="348">lists</text>
+        <text class="t-sub" x="920" y="348">poster.jpg</text>
+        <text class="t-mono" x="854" y="374">skill</text>
+        <text class="t-sub" x="920" y="374">before and after,</text>
+        <text class="t-sub" x="920" y="394">full pages that scroll</text>
+        <text class="t-sub" x="920" y="412">together, live in a new tab</text>
 
         <!-- stick figure: visitor -->
         <g class="stroke">
@@ -356,11 +360,10 @@
 
         <!-- C2 output origin -->
         <rect class="box" x="840" y="500" width="290" height="110"/>
-        <text class="t-title" x="854" y="524">Output CDN</text>
-        <text class="t-sub" x="960" y="524">out.diffed.app</text>
-        <text class="t-mono" x="854" y="552">public bucket + cache</text>
-        <text class="t-sub" x="854" y="576">serves index.html and poster.jpg</text>
-        <text class="t-sub" x="854" y="596">immutable, cached forever</text>
+        <text class="t-title" x="854" y="524">Public bucket</text>
+        <text class="t-mono" x="854" y="552">r2.dev address for now</text>
+        <text class="t-sub" x="854" y="576">serves designs and screenshots</text>
+        <text class="t-sub" x="854" y="596">files never change, cached forever</text>
 
         <path class="flow" d="M722 560 H 838"/>
         <rect class="tag-bg" x="762" y="542" width="36" height="16"/>
@@ -368,11 +371,11 @@
 
         <path class="flow" d="M985 500 V 442"/>
         <rect class="tag-bg" x="992" y="462" width="128" height="16"/>
-        <text class="t-tag" x="996" y="474">img src · iframe src</text>
+        <text class="t-tag" x="996" y="474">images · live link</text>
 
         <!-- note -->
-        <text class="t-hand" x="840" y="668">Separate origin comes free with the</text>
-        <text class="t-hand" x="840" y="692">bucket, and keeps styles isolated.</text>
+        <text class="t-hand" x="840" y="668">Designs run on their own origin, so</text>
+        <text class="t-hand" x="840" y="692">their code can’t touch the site.</text>
       </svg>
     </div>
   </section>
@@ -383,43 +386,77 @@
       <span class="sheet-no">Sheet 2 of 3</span>
       <h2>Data model</h2>
     </div>
-    <p class="lede">Three tables. Runs never change once written. Re-running a skill on a brief adds a new run and moves the <code>is_current</code> flag, so old links keep working and you keep history.</p>
+    <p class="lede">Six tables, defined in <code>src/db/schema.ts</code>. The main columns are shown. A run never changes once written: making a design again adds a new run and moves the <code>is_current</code> flag, so old designs stay in the history.</p>
 
     <div class="tables">
       <div class="tbl">
-        <h3>skills <span>synced from skills/ in the repo</span></h3>
+        <h3>skills <span>imported from GitHub</span></h3>
         <table>
           <tr><td>id<span class="key">PK</span></td><td>text</td><td>slug, e.g. <code>impeccable</code></td></tr>
-          <tr><td>name</td><td>text</td><td>display name</td></tr>
-          <tr><td>author</td><td>text</td><td></td></tr>
-          <tr><td>source_url</td><td>text</td><td>where the skill comes from</td></tr>
-          <tr><td>version</td><td>text</td><td>bump when you edit SKILL.md</td></tr>
-          <tr><td>skill_md</td><td>text</td><td>full file, for display</td></tr>
-          <tr><td>updated_at</td><td>timestamptz</td><td></td></tr>
+          <tr><td>name</td><td>text</td><td></td></tr>
+          <tr><td>publisher_id<span class="key">FK</span></td><td>text?</td><td></td></tr>
+          <tr><td>category</td><td>text</td><td>Layout, Typography, Theme or Style</td></tr>
+          <tr><td>version</td><td>text</td><td>its own version, else the commit</td></tr>
+          <tr><td>source_repo</td><td>text?</td><td><code>owner/repo</code></td></tr>
+          <tr><td>source_commit</td><td>text?</td><td>commit it was imported at</td></tr>
+          <tr><td>skill_md</td><td>text?</td><td>full SKILL.md</td></tr>
+          <tr><td>installs, stars</td><td>int?</td><td>from skills.sh and GitHub</td></tr>
         </table>
       </div>
       <div class="tbl">
-        <h3>briefs <span>synced from briefs/</span></h3>
-        <table>
-          <tr><td>id<span class="key">PK</span></td><td>text</td><td>slug, e.g. <code>saas-hero</code></td></tr>
-          <tr><td>title</td><td>text</td><td></td></tr>
-          <tr><td>prompt</td><td>text</td><td>exact prompt sent to the model</td></tr>
-          <tr><td>viewport_w</td><td>int</td><td>e.g. 1440 or 390</td></tr>
-          <tr><td>viewport_h</td><td>int</td><td>sets the aspect ratio</td></tr>
-          <tr><td>created_at</td><td>timestamptz</td><td></td></tr>
-        </table>
-      </div>
-      <div class="tbl">
-        <h3>runs <span>one per generated design</span></h3>
+        <h3>runs <span>one per design</span></h3>
         <table>
           <tr><td>id<span class="key">PK</span></td><td>uuid</td><td></td></tr>
-          <tr><td>brief_id<span class="key">FK</span></td><td>text</td><td></td></tr>
-          <tr><td>skill_id<span class="key">FK</span></td><td>text?</td><td>null means the plain run</td></tr>
-          <tr><td>skill_version</td><td>text</td><td>skill version at run time</td></tr>
+          <tr><td>example_id<span class="key">FK</span></td><td>text</td><td></td></tr>
+          <tr><td>skill_id<span class="key">FK</span></td><td>text?</td><td>null means the plain design</td></tr>
+          <tr><td>skill_version</td><td>text?</td><td>as shown to people</td></tr>
+          <tr><td>skill_commit</td><td>text?</td><td>the exact files used; null if unknown</td></tr>
+          <tr><td>command</td><td>text?</td><td>e.g. <code>polish</code></td></tr>
+          <tr><td>base_run_id<span class="key">FK</span></td><td>uuid?</td><td>design a command started from</td></tr>
           <tr><td>model</td><td>text</td><td>e.g. <code>claude-opus-5-5</code></td></tr>
-          <tr><td>hash</td><td>text</td><td>blob folder key</td></tr>
-          <tr><td>is_current</td><td>bool</td><td>one per brief, skill and model</td></tr>
-          <tr><td>created_at</td><td>timestamptz</td><td></td></tr>
+          <tr><td>prompt</td><td>text?</td><td>exact prompt; null if unknown</td></tr>
+          <tr><td>hash</td><td>text</td><td>R2 folder, from the HTML</td></tr>
+          <tr><td>is_current</td><td>bool</td><td>one per example, skill, command and model</td></tr>
+        </table>
+      </div>
+      <div class="tbl">
+        <h3>examples <span>a page every skill makes</span></h3>
+        <table>
+          <tr><td>id<span class="key">PK</span></td><td>text</td><td>slug, e.g. <code>fintech</code></td></tr>
+          <tr><td>label</td><td>text</td><td></td></tr>
+          <tr><td>prompt</td><td>text?</td><td>the prompt to use</td></tr>
+          <tr><td>viewport_width</td><td>int</td><td>1600 by default</td></tr>
+          <tr><td>viewport_height</td><td>int</td><td>1138 by default</td></tr>
+          <tr><td>position</td><td>int</td><td>order on the site</td></tr>
+        </table>
+      </div>
+      <div class="tbl">
+        <h3>skill_files <span>every file, per commit</span></h3>
+        <table>
+          <tr><td>skill_id<span class="key">PK</span></td><td>text</td><td></td></tr>
+          <tr><td>commit<span class="key">PK</span></td><td>text</td><td></td></tr>
+          <tr><td>path<span class="key">PK</span></td><td>text</td><td>inside the skill folder</td></tr>
+          <tr><td>blob_sha</td><td>text</td><td>git’s hash, and the R2 key</td></tr>
+          <tr><td>size</td><td>int</td><td>bytes</td></tr>
+        </table>
+      </div>
+      <div class="tbl">
+        <h3>skill_commands <span>commands a skill offers</span></h3>
+        <table>
+          <tr><td>skill_id<span class="key">PK</span></td><td>text</td><td></td></tr>
+          <tr><td>command<span class="key">PK</span></td><td>text</td><td>without the slash</td></tr>
+          <tr><td>description</td><td>text</td><td></td></tr>
+          <tr><td>position</td><td>int</td><td></td></tr>
+        </table>
+      </div>
+      <div class="tbl">
+        <h3>publishers <span>who makes skills</span></h3>
+        <table>
+          <tr><td>id<span class="key">PK</span></td><td>text</td><td></td></tr>
+          <tr><td>name</td><td>text</td><td></td></tr>
+          <tr><td>github_owner</td><td>text?</td><td>matched to the repo’s owner</td></tr>
+          <tr><td>logo_url</td><td>text?</td><td>else the GitHub avatar</td></tr>
+          <tr><td>verified</td><td>bool</td><td>set by hand</td></tr>
         </table>
       </div>
     </div>
@@ -435,26 +472,29 @@
       <section class="decided">
         <h3>Decided</h3>
         <ul>
-          <li><strong>One HTML file per run</strong><span>The AI writes React. Vite with the singlefile plugin compiles it into one index.html with everything inlined.</span></li>
-          <li><strong>Iframe to display</strong><span>The only option that gives a design a real viewport, so media queries and vh units work at the brief's size.</span></li>
-          <li><strong>Screenshot first, live on click</strong><span>Grids show poster.jpg. The iframe mounts only on the detail page or when someone chooses to interact.</span></li>
+          <li><strong>One HTML file per design</strong><span>Usually written directly by the model. A React design is compiled into one file with Vite.</span></li>
+          <li><strong>Screenshots on the site, live in a new tab</strong><span>No iframes. Commands are compared as two whole-page screenshots that scroll together.</span></li>
           <li><strong>Runs are immutable</strong><span>Updates add a new run and move <code>is_current</code>.</span></li>
-          <li><strong>Skills managed by hand, as files</strong><span>Edit skills/ in the repo; ingest upserts them into Postgres. Git keeps the history.</span></li>
-          <li><strong>No sandboxing work</strong><span>You run and review all generated code yourself.</span></li>
+          <li><strong>Skills come from GitHub, pinned to a commit</strong><span>Every file is stored by git’s own hash, so a design can be traced to the exact files that made it.</span></li>
+          <li><strong>Record what happened, not what was meant to</strong><span>Ingest reads the model from the run’s log and matches the skill files to an imported commit. If something isn’t known, it’s saved as unknown.</span></li>
+          <li><strong>Compare within one model</strong><span>A skill or command is only shown against a plain design by the same model.</span></li>
+          <li><strong>Clean runs</strong><span>Designs are made by Claude Code with no account skills, memory, plugins or MCP servers.</span></li>
+          <li><strong>Check skills for malware</strong><span>Before an import saves anything, and before a run. A pass isn’t proof that a skill is safe.</span></li>
+          <li><strong>Neon and Cloudflare R2</strong><span>Three database roles: the site can only read, <code>/admin</code> can write rows, and scripts own the schema.</span></li>
         </ul>
       </section>
       <section class="open">
         <h3>Open</h3>
         <ul>
-          <li><strong>External assets</strong><span>Inline fonts and images at build time so designs work forever, or allow a few CDNs.</span></li>
-          <li><strong>Hosting</strong><span>Postgres on Neon, Supabase or Vercel; blobs on R2 or Vercel Blob.</span></li>
-          <li><strong>Live on hover</strong><span>Whether grid cards ever swap the poster for a live iframe.</span></li>
-          <li><strong>Shared React</strong><span>Load React from one cached URL instead of inlining it, if pages ever show several live designs side by side.</span></li>
-          <li><strong>Which models</strong><span>One model for every run, or a model column in the comparison.</span></li>
+          <li><strong>Updating a skill</strong><span>Importing one again is refused, so there’s no built-in way to move to a newer commit.</span></li>
+          <li><strong>Prompts for the other examples</strong><span>Only fintech has one. AI landing, productivity and devtools need theirs.</span></li>
+          <li><strong>External assets</strong><span>Whether designs may load fonts and images from other sites, which could disappear.</span></li>
+          <li><strong>Several models</strong><span>When a skill has designs by more than one, the site shows the newest. There’s no way to switch.</span></li>
+          <li><strong>Hosting</strong><span>Where the site itself will run, and a custom domain for the bucket.</span></li>
         </ul>
       </section>
     </div>
   </section>
 
-  <p class="foot">Rev A, drafted from the brainstorm on 2026-11-11. Update the decision log as choices land.</p>
+  <p class="foot">Rev B, 2026-12-25, redrawn to match the code. Rev A was the plan from 2026-11-11.</p>
 </div>

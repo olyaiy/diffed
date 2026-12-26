@@ -2,17 +2,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
 import { writerDb } from "@/db/admin";
-import { mockPoster } from "@/db/catalog";
 import { runFileUrl, skillFileUrl } from "@/db/queries";
 import { examples, isVerified, publishers, runs, skillCommands, skillFiles, skills, type PublisherRow, type RunRow, type SkillFileRow, type SkillRow } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin/auth";
+import { modelLabel, UNKNOWN_MODEL } from "@/lib/model";
 import { deleteRun, removeCommand, setCurrentRun } from "../../../actions";
 import { AddCommandForm } from "../../../_components/add-command-form";
 import { DeleteSkillForm } from "../../../_components/delete-skill-form";
 import { SkillForm } from "../../../_components/skill-form";
 import { StatsForm } from "../../../_components/stats-form";
 import { buttonDanger, buttonQuiet } from "../../../_components/styles";
-import { UploadRunForm } from "../../../_components/upload-run-form";
+import { UploadRunForm, type SkillVersion } from "../../../_components/upload-run-form";
 
 export default async function AdminSkillPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
@@ -29,7 +29,9 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
       .orderBy(desc(runs.createdAt)),
   ]);
   if (!skill) notFound();
-  const [[publisher], files, commands] = await Promise.all([
+  // Newest first, so the model you used last is at the top of the upload form's list.
+  const models = [...new Set(runRows.map((r) => r.model))].filter((m) => m !== UNKNOWN_MODEL);
+  const [[publisher], files, commands, commits] = await Promise.all([
     skill.publisherId ? db.select().from(publishers).where(eq(publishers.id, skill.publisherId)) : Promise.resolve([]),
     skill.sourceCommit
       ? db
@@ -39,7 +41,15 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
           .orderBy(asc(skillFiles.path))
       : Promise.resolve([]),
     db.select().from(skillCommands).where(eq(skillCommands.skillId, skill.id)).orderBy(asc(skillCommands.position)),
+    db.selectDistinct({ commit: skillFiles.commit }).from(skillFiles).where(eq(skillFiles.skillId, skill.id)),
   ]);
+  const versions: SkillVersion[] = commits
+    .map(({ commit }) => {
+      const short = commit.slice(0, 7);
+      if (commit !== skill.sourceCommit) return { commit, label: `${short} (older)` };
+      return { commit, label: skill.version === short ? `${short} (current)` : `${skill.version} · ${short} (current)` };
+    })
+    .sort((a, b) => Number(b.commit === skill.sourceCommit) - Number(a.commit === skill.sourceCommit));
 
   return (
     <div className="grid gap-12">
@@ -96,8 +106,8 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
                   note="No skill. Shared by all skills."
                   runs={forExample.filter((r) => r.skillId === null)}
                   exampleId={example.id}
+                  models={models}
                   skillId="plain"
-                  placeholder={mockPoster(example.id)}
                   aspect={`${example.viewportWidth} / ${example.viewportHeight}`}
                 />
                 <Slot
@@ -105,8 +115,9 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
                   note={`With ${skill.name}.`}
                   runs={forExample.filter((r) => r.skillId === skill.id && r.command === null)}
                   exampleId={example.id}
+                  models={models}
                   skillId={skill.id}
-                  placeholder={mockPoster(example.id, skill.id)}
+                  versions={versions}
                   aspect={`${example.viewportWidth} / ${example.viewportHeight}`}
                   divider
                 />
@@ -140,14 +151,18 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
             </summary>
             <div className="grid gap-0 border-t border-line">
               {exampleRows.map((example) => {
-                const base = runRows.find((r) => r.exampleId === example.id && r.skillId === null && r.isCurrent);
+                // Once a result is uploaded, show the design it really started from.
+                const result = runRows.find((r) => r.exampleId === example.id && r.skillId === skill.id && r.command === c.command && r.isCurrent);
+                const base = result
+                  ? runRows.find((r) => r.id === result.baseRunId)
+                  : runRows.find((r) => r.exampleId === example.id && r.skillId === null && r.isCurrent);
                 return (
                   <div key={example.id} className="grid md:grid-cols-2 border-b border-line last:border-0">
                     <div className="grid content-start gap-2 p-4">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="label text-ink">Starts from</span>
                         <span className="text-[12px] text-ink-3">
-                          {example.label} · plain design
+                          {example.label} · plain design{base ? ` · ${modelLabel(base.model)}` : ""}
                         </span>
                       </div>
                       {base ? (
@@ -166,9 +181,10 @@ export default async function AdminSkillPage({ params }: { params: Promise<{ id:
                       note={example.label}
                       runs={runRows.filter((r) => r.exampleId === example.id && r.skillId === skill.id && r.command === c.command)}
                       exampleId={example.id}
+                      models={models}
                       skillId={skill.id}
                       command={c.command}
-                      placeholder={null}
+                      versions={versions}
                       aspect={`${example.viewportWidth} / ${example.viewportHeight}`}
                       divider
                     />
@@ -296,8 +312,9 @@ function Slot({
   exampleId,
   skillId,
   aspect,
-  placeholder,
   command,
+  models,
+  versions = [],
   divider = false,
 }: {
   title: string;
@@ -306,9 +323,11 @@ function Slot({
   exampleId: string;
   skillId: string;
   aspect: string;
-  /** Mock screenshot shown for reference until a real design is uploaded. */
-  placeholder: string | null;
   command?: string;
+  /** Models to offer in the upload form. */
+  models: string[];
+  /** Imported versions to offer in the upload form. */
+  versions?: SkillVersion[];
   divider?: boolean;
 }) {
   const current = slotRuns.find((r) => r.isCurrent);
@@ -330,21 +349,21 @@ function Slot({
           </a>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-3">
             <span>
-              {current.model}
+              {modelLabel(current.model)}
               {current.skillVersion ? ` · v${current.skillVersion}` : ""} · {current.createdAt.toISOString().slice(0, 10)}
             </span>
             <a href={runFileUrl(current.hash, "index.html")} target="_blank" rel="noreferrer" className="text-accent hover:underline">
               Open live design ↗
             </a>
           </div>
-        </>
-      ) : placeholder ? (
-        <>
-          <div className="relative border border-dashed border-line overflow-hidden" style={{ aspectRatio: aspect }}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- local mock screenshot */}
-            <img src={placeholder} alt={`${title} placeholder`} className="w-full h-full object-cover object-top opacity-70" loading="lazy" />
-          </div>
-          <p className="text-[12px] text-ink-3">Placeholder, shown on the site until you upload a real design.</p>
+          {current.prompt ? (
+            <details>
+              <summary className="cursor-pointer text-[13px] text-ink-2 hover:text-ink">Prompt</summary>
+              <p className="mt-2 whitespace-pre-wrap text-[12px] text-ink-2">{current.prompt}</p>
+            </details>
+          ) : (
+            <p className="text-[12px] text-ink-3">Prompt not recorded.</p>
+          )}
         </>
       ) : (
         <div className="grid place-items-center border border-dashed border-line bg-ground text-[13px] text-ink-3" style={{ aspectRatio: aspect }}>
@@ -354,7 +373,7 @@ function Slot({
 
       <details className="group">
         <summary className="cursor-pointer text-[13px] text-ink-2 hover:text-ink">{current ? "Replace design" : "Upload design"}</summary>
-        <UploadRunForm exampleId={exampleId} skillId={skillId} command={command} idPrefix={idPrefix} />
+        <UploadRunForm exampleId={exampleId} skillId={skillId} command={command} models={models} versions={versions} idPrefix={idPrefix} />
       </details>
 
       {history.length > 0 && (
@@ -364,7 +383,7 @@ function Slot({
             {history.map((run) => (
               <li key={run.id} className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <a href={runFileUrl(run.hash, "index.html")} target="_blank" rel="noreferrer" className="text-ink-2 hover:text-accent">
-                  {run.model} · {run.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                  {modelLabel(run.model)} · {run.createdAt.toISOString().slice(0, 16).replace("T", " ")}
                   {run.isCurrent ? " · current (other model)" : ""}
                 </a>
                 <span className="flex gap-2">
