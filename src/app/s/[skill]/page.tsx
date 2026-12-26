@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCatalog, type Output } from "@/db/catalog";
-import { Publisher } from "@/components/publisher";
-import { CopyButton } from "@/components/copy-button";
 import { CuttingMat } from "@/components/cutting-mat";
 import { OutputFrame } from "@/components/output-frame";
 import { ScrollCompare } from "@/components/scroll-compare";
+import { SwingTag } from "@/components/swing-tag";
 import { modelLabel } from "@/lib/model";
 
 export default async function SkillPage({
@@ -54,63 +53,18 @@ export default async function SkillPage({
               </div>
               <h1 className="font-display text-[48px] md:text-[64px] leading-[1.02] tracking-[-0.02em]">{skill.name}</h1>
               <p className="text-white/80 text-[15px] leading-relaxed max-w-[560px]">{skill.description}</p>
-              <div className="flex gap-2 items-center flex-wrap pt-1">
-                {install && (
-                  <>
-                    <code className="inline-flex items-center h-9 px-3 border border-white/50 rounded-[3px] bg-black/15 font-mono text-[12px]">{install}</code>
-                    <CopyButton text={install} className="h-9 px-3 rounded-[3px] bg-white text-ink text-[13px] font-semibold" />
-                  </>
-                )}
-                {skill.sourceUrl && (
-                  <a href={skill.sourceUrl} target="_blank" rel="noreferrer" className="h-9 px-3 inline-flex items-center text-[13px] font-semibold hover:underline underline-offset-4">
-                    Source →
-                  </a>
-                )}
-              </div>
             </div>
-            <div className="print !px-5 !py-4 text-ink">
-              <div className="pb-3 border-b border-line">
-                <div className="label text-ink-3 mb-2">Published by</div>
-                <Publisher name={skill.author} logo={skill.authorLogo} verified={skill.verified} href={skill.authorUrl} size="lg" className="text-[17px]" />
-                {skill.verified && skill.sourceRepo && (
-                  <p className="mt-2 text-[12px] leading-snug text-ink-3">
-                    Verified publisher. Imported from {skill.sourceRepo.split("/")[0]}&rsquo;s official GitHub repository.
-                  </p>
-                )}
-              </div>
-              {(skill.installs !== null || skill.stars !== null) && (
-                <div className="grid grid-cols-2 gap-3 py-3 border-b border-line">
-                  {skill.installs !== null && <Stat label="Installs" value={compact(skill.installs)} />}
-                  {skill.stars !== null && <Stat label="GitHub stars" value={compact(skill.stars)} />}
-                </div>
-              )}
-              <Row
-                k="Version"
-                v={
-                  skill.sourceCommit && skill.version === skill.sourceCommit.slice(0, 7) ? (
-                    <span className="font-mono">{skill.version}</span>
-                  ) : (
-                    <>
-                      {skill.version}
-                      {skill.sourceCommit && <span className="font-mono text-ink-3"> · {skill.sourceCommit.slice(0, 7)}</span>}
-                    </>
-                  )
-                }
-              />
-              <Row k="Updated" v={skill.updated} />
-              {skill.license && <Row k="License" v={skill.license.replace(/^Complete terms in /, "See ")} />}
-              {skill.sourceUrl && (
-                <Row
-                  k="Source"
-                  v={
-                    <a href={skill.sourceUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-                      {skill.sourceRepo ?? "View"}
-                    </a>
-                  }
-                  last
-                />
-              )}
-            </div>
+            <SwingTag
+              author={skill.author}
+              logo={skill.authorLogo}
+              verified={skill.verified}
+              href={skill.authorUrl}
+              installs={skill.installs}
+              stars={skill.stars}
+              updated={skill.updated}
+              sourceUrl={skill.sourceUrl}
+              install={install}
+            />
           </header>
 
           <section className="flex flex-col gap-5">
@@ -216,15 +170,6 @@ export default async function SkillPage({
   );
 }
 
-function Row({ k, v, accent = false, last = false }: { k: string; v: React.ReactNode; accent?: boolean; last?: boolean }) {
-  return (
-    <div className={`flex justify-between gap-3 py-2.5 text-[13px] ${last ? "" : "border-b border-line"}`}>
-      <span className="text-ink-3">{k}</span>
-      <span className={`tabular-nums ${accent ? "font-semibold text-accent" : ""}`}>{v}</span>
-    </div>
-  );
-}
-
 /** Which model made a design, and with which skill version if the skill has been updated since. */
 function MadeBy({ output }: { output: Output | null | undefined }) {
   if (!output) return null;
@@ -235,18 +180,4 @@ function MadeBy({ output }: { output: Output | null | undefined }) {
       {output.olderVersion && ` · older version ${output.olderVersion}`}
     </span>
   );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="label text-ink-3">{label}</div>
-      <div className="font-display text-[28px] leading-tight tabular-nums mt-0.5">{value}</div>
-    </div>
-  );
-}
-
-/** 1100000 → "1.1M", 193100 → "193.1K", the way skills.sh shows them. */
-function compact(n: number): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }

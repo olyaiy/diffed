@@ -1,0 +1,195 @@
+/* A shop tag hanging from the top of the mat. The angles here are where it rests;
+   swing-tag.tsx moves it from there. */
+
+/* Cuts the string off at the mat's top edge: 96px of page padding, less the mat's 12px inset. */
+.swing-tag-clip {
+  width: 256px;
+  margin: 0 auto;
+  clip-path: inset(-84px -90px -90px);
+}
+
+.swing-tag {
+  position: relative;
+  width: 256px;
+  color: var(--color-ink);
+  transform: rotate(1.5deg);
+  transform-origin: 50% -120px;
+  filter: drop-shadow(0 14px 14px rgba(4, 30, 19, 0.38)) drop-shadow(0 2px 2px rgba(4, 30, 19, 0.3));
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.swing-tag[data-dragging] {
+  cursor: grabbing;
+}
+
+.swing-tag-behind {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-6deg);
+  transform-origin: 50% 29px;
+}
+
+.swing-tag-stage {
+  height: 100%;
+  perspective: 900px;
+}
+.swing-tag-turner {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.swing-tag-side {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 22px 20px;
+  text-align: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.swing-tag-back {
+  justify-content: center;
+  padding-top: 48px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--color-ink-2);
+  transform: rotateY(180deg);
+}
+.swing-tag-back strong {
+  margin-bottom: 8px;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 46px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--color-ink);
+}
+.swing-tag-back code {
+  margin: 12px 0;
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: var(--color-ground-2);
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.swing-tag-paper {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+.swing-tag-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  height: 36px;
+  margin-top: 3px;
+  font-family: var(--font-newsreader), Georgia, serif;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+.swing-tag-name img {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 22%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.swing-tag-facts {
+  display: grid;
+  gap: 9px;
+  margin-top: 17px;
+  font-size: 15.5px;
+  color: var(--color-ink-2);
+  text-align: left;
+}
+.swing-tag-facts li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+  white-space: nowrap;
+}
+.swing-tag-facts b {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.swing-tag-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: auto;
+}
+.swing-tag-install {
+  flex: 1;
+  height: 46px;
+  border-radius: 4px;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(4, 30, 19, 0.3);
+  cursor: pointer;
+}
+.swing-tag-install:hover {
+  background: #155c3f;
+}
+.swing-tag-install:active {
+  transform: translateY(1px);
+}
+.swing-tag-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.swing-tag-source:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.swing-tag :is(a, button):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.swing-tag-string {
+  position: absolute;
+  top: -134px;
+  left: 50%;
+  width: 80px;
+  height: 190px;
+  margin-left: -40px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Stacked under the description, the string would run through the text, so it fades out in the gap. */
+@media (max-width: 1023px) {
+  .swing-tag-string {
+    -webkit-mask-image: linear-gradient(transparent 100px, #000 112px);
+    mask-image: linear-gradient(transparent 100px, #000 112px);
+  }
+}
