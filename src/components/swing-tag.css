@@ -64,87 +64,73 @@
   -webkit-backface-visibility: hidden;
 }
 .swing-tag-back {
-  padding: 50px 18px 15px;
+  padding: 52px 18px 13px;
   font-size: 14px;
   line-height: 1.4;
   color: var(--color-ink-2);
   transform: rotateY(180deg) translateZ(1px);
 }
-.swing-tag-back h2 {
-  margin-bottom: 12px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-ink);
-}
 
-.swing-tag-card {
+.swing-tag-choice {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 11px;
+  justify-content: space-between;
   width: 100%;
-  height: 62px;
-  padding: 0 14px 0 10px;
-  border-radius: 7px;
-  background: #fff;
+  padding: 0 8px;
   color: var(--color-ink);
   text-align: left;
-  box-shadow: inset 0 0 0 1px rgba(23, 32, 27, 0.16), 0 1px 2px rgba(4, 30, 19, 0.1);
   cursor: pointer;
 }
-.swing-tag-card + .swing-tag-card {
-  margin-top: 8px;
+.swing-tag-choice + .swing-tag-choice {
+  border-top: 1px solid rgba(23, 32, 27, 0.14);
 }
-.swing-tag-card:hover {
-  background: var(--color-ground-2);
-}
-.swing-tag-card:active {
-  transform: translateY(1px);
-}
-.swing-tag-card :is(b, small) {
+.swing-tag-choice b {
   display: block;
+  font-size: 18px;
+  font-weight: 600;
   line-height: 1.3;
 }
-.swing-tag-card b {
-  font-size: 15px;
-  font-weight: 600;
-}
-.swing-tag-card small {
-  font-size: 12.5px;
+.swing-tag-choice small {
+  display: block;
+  margin-top: 4px;
+  font-size: 14.5px;
   color: var(--color-ink-2);
 }
-.swing-tag-tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 5px;
-  background: var(--color-ink);
-  color: #fff;
-}
-.swing-tag-card-copy {
-  margin-left: auto;
+.swing-tag-choice-copy {
   color: var(--color-ink-3);
 }
-.swing-tag-card-main {
-  background: var(--color-accent);
-  color: var(--color-accent-ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 3px rgba(4, 30, 19, 0.35);
-}
-.swing-tag-card-main:hover {
-  background: #155c3f;
-}
-.swing-tag-card-main .swing-tag-tile {
-  background: #fff;
+.swing-tag-choice:hover :is(b, .swing-tag-choice-copy) {
   color: var(--color-accent);
 }
-.swing-tag-card-main :is(small, .swing-tag-card-copy) {
-  color: rgba(255, 255, 255, 0.88);
+.swing-tag-choice:active {
+  transform: translateY(1px);
 }
-.swing-tag-return {
+
+/* Each disc sits on the one before it, with a ring of paper between them. */
+.agent-logos {
+  display: flex;
+  margin-top: 9px;
+}
+.agent-logos svg {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(23, 32, 27, 0.14), 0 0 0 2px #fffefa;
+  transition: margin 0.2s ease-out;
+}
+.agent-logos svg + svg {
+  margin-left: -6px;
+}
+.swing-tag-choice:hover .agent-logos svg + svg {
+  margin-left: -2px;
+}
+
+.swing-tag-link.swing-tag-return {
   margin-top: auto;
   padding: 4px 10px 4px 6px;
+  font-weight: 500;
+  color: var(--color-ink-2);
 }
 
 .swing-tag-copied {

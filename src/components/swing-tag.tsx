@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HOLE_Y, TagPhysics, type Pose } from "@/lib/tag-physics";
+import { AgentLogos } from "./agent-logos";
 import { VerifiedSeal } from "./publisher";
 import "./swing-tag.css";
 
@@ -16,7 +17,7 @@ interface Props {
   /** "6 weeks ago" */
   updated: string;
   sourceUrl: string | null;
-  /** What the two cards on the back copy. Null hides the Install button. */
+  /** What the two choices on the back copy. Null hides the Install button. */
   install: { prompt: string; command: string } | null;
 }
 
@@ -26,15 +27,15 @@ const REST = new TagPhysics().pose();
 const SWAP_MS = 200;
 /** How long "Copied!" stays up. */
 const COPIED_MS = 3400;
-/** The back needs this much room for its two cards. */
+/** The back needs this much room for its two choices. */
 const MIN_HEIGHT_WITH_BACK = 296;
 
-const PASTE = { prompt: "Now paste it to your AI agent.", command: "Now paste it in your terminal." };
+const PASTE = { prompt: "Now paste it into your agent.", command: "Now paste it into your terminal." };
 
 /**
  * A shop tag tied to the top of the mat: who made the skill and the proof it's
  * worth trying. It can be picked up and swung. Install turns it over to ask how,
- * and picking a card copies it and twirls the tag to say so.
+ * and picking one copies it and twirls the tag to say so.
  */
 export function SwingTag({ author, logo, verified, href, installs, stars, updated, sourceUrl, install }: Props) {
   const [turned, setTurned] = useState(false);
@@ -294,25 +295,14 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
                   <Paper height={height} fill="#fffefa" ring="#d9b98a" />
                   {panel === "choose" && (
                     <>
-                      <h2>
-                        How do you want
-                        <br />
-                        to install it?
-                      </h2>
-                      <button ref={promptButton} type="button" onClick={() => copy("prompt")} className="swing-tag-card swing-tag-card-main">
-                        <span className="swing-tag-tile">
-                          <AgentIcon />
-                        </span>
+                      <button ref={promptButton} type="button" onClick={() => copy("prompt")} className="swing-tag-choice">
                         <span>
                           <b>Copy prompt</b>
-                          <small>For your AI agent</small>
+                          <AgentLogos />
                         </span>
                         <CopyIcon />
                       </button>
-                      <button type="button" onClick={() => copy("command")} className="swing-tag-card">
-                        <span className="swing-tag-tile">
-                          <TerminalIcon />
-                        </span>
+                      <button type="button" onClick={() => copy("command")} className="swing-tag-choice">
                         <span>
                           <b>Copy command</b>
                           <small>For your terminal</small>
@@ -441,28 +431,9 @@ function ClockIcon() {
   );
 }
 
-/** A speech bubble with a spark in it. */
-function AgentIcon() {
-  return (
-    <Icon size={21} className="">
-      <path d="M6 4h12a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 17h-6l-4.5 3.5V17H6a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 6 4Z" />
-      <path d="M12 7c.35 2.200 1.300 3.150 3.5 3.5-2.200.35-3.150 1.300-3.5 3.5-.35-2.200-1.300-3.150-3.5-3.5C10.700 10.150 11.650 9.200 12 7Z" fill="currentColor" stroke="none" />
-    </Icon>
-  );
-}
-
-function TerminalIcon() {
-  return (
-    <Icon size={21} className="">
-      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
-      <path d="m7 9.5 3 2.5-3 2.5M12.5 15H17" />
-    </Icon>
-  );
-}
-
 function CopyIcon() {
   return (
-    <Icon size={17} className="swing-tag-card-copy">
+    <Icon size={20} className="swing-tag-choice-copy">
       <rect x="9" y="9" width="11" height="11" rx="2" />
       <path d="M5.5 15H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.5" />
     </Icon>
