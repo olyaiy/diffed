@@ -133,24 +133,43 @@
   color: var(--color-ink-2);
 }
 
+/* Copied: the words and the icon change in place. */
 .swing-tag-copied {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: auto 0;
-  font-size: 16px;
-  text-wrap: balance;
+  color: var(--color-accent);
+  animation: swing-tag-rise 0.25s ease-out;
 }
-.swing-tag-copied strong {
-  margin: 12px 0 8px;
-  font-family: var(--font-newsreader), Georgia, serif;
-  font-size: 44px;
-  font-weight: 400;
-  line-height: 1.1;
-  color: var(--color-ink);
+.swing-tag-check {
+  flex: none;
+  margin-right: -2px;
+  animation: swing-tag-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.swing-tag-copied p {
-  max-width: 170px;
+.swing-tag-check path {
+  stroke-dasharray: 1;
+  animation: swing-tag-draw 0.3s 0.12s ease-out backwards;
+}
+@keyframes swing-tag-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes swing-tag-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes swing-tag-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swing-tag-copied,
+  .swing-tag-check,
+  .swing-tag-check path {
+    animation: none;
+  }
 }
 
 .swing-tag-back code {

@@ -21,12 +21,12 @@ interface Props {
   install: { prompt: string; command: string } | null;
 }
 
+type Kind = "prompt" | "command";
+
 /** How the tag hangs before anything touches it. */
 const REST = new TagPhysics().pose();
-/** When the front faces the viewer mid-twirl, so the back can change unseen. */
-const SWAP_MS = 200;
-/** How long "Copied!" stays up. */
-const COPIED_MS = 3400;
+/** How long "Copied" stays up before the tag turns back. */
+const COPIED_MS = 2800;
 /** The back needs this much room for its two choices. */
 const MIN_HEIGHT_WITH_BACK = 296;
 
@@ -35,12 +35,13 @@ const PASTE = { prompt: "Now paste it into your agent.", command: "Now paste it 
 /**
  * A shop tag tied to the top of the mat: who made the skill and the proof it's
  * worth trying. It can be picked up and swung. Install turns it over to ask how,
- * and picking one copies it and twirls the tag to say so.
+ * and picking one copies it, says so in place, then turns back.
  */
 export function SwingTag({ author, logo, verified, href, installs, stars, updated, sourceUrl, install }: Props) {
   const [turned, setTurned] = useState(false);
-  const [panel, setPanel] = useState<"choose" | "copied" | "failed">("choose");
-  const [kind, setKind] = useState<"prompt" | "command">("prompt");
+  const [copied, setCopied] = useState<Kind | null>(null);
+  /** What the browser wouldn't let us copy, shown on the tag instead. */
+  const [blocked, setBlocked] = useState<Kind | null>(null);
 
   const root = useRef<HTMLDivElement>(null);
   const papers = useRef<HTMLDivElement>(null);
@@ -50,7 +51,7 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
   const string = useRef<SVGGElement>(null);
   const installButton = useRef<HTMLButtonElement>(null);
   const promptButton = useRef<HTMLButtonElement>(null);
-  const motion = useRef<{ turnBy: (halfTurns: number) => void } | null>(null);
+  const motion = useRef<{ turn: (over: boolean) => void; hop: () => void } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
     if (!rootEl || !papersEl) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const tag = new TagPhysics();
-    let halfTurns = 0;
+    let over = false;
     let frame = 0;
     let last = 0;
 
@@ -90,17 +91,21 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
     }
 
     motion.current = {
-      turnBy(n) {
-        halfTurns += n;
+      turn(next) {
+        over = next;
         tag.lean = 0;
-        tag.turnTo(halfTurns * Math.PI);
+        tag.turnTo(over ? Math.PI : 0);
         if (still) {
           tag.settle();
           draw();
           return;
         }
-        // A twirl hops up a little, as if flicked.
-        tag.push(0, Math.abs(n) > 1 ? -420 : -140);
+        tag.push(0, -140);
+        wake();
+      },
+      hop() {
+        if (still) return;
+        tag.push(0, -190);
         wake();
       },
     };
@@ -126,8 +131,7 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
         tag.moveHand(x, y);
       } else if (e.pointerType === "mouse") {
         // Brushing past nudges it, but it holds steady for someone aiming at a button.
-        const front = halfTurns % 2 === 0;
-        tag.calm = !front || (e.target as Element).closest("button, a, .swing-tag-actions") !== null;
+        tag.calm = over || (e.target as Element).closest("button, a, .swing-tag-actions") !== null;
         tag.lean = tag.calm ? 0 : clamp(x / 128, 1) * 0.19;
         if (!tag.calm) tag.push(clamp(e.movementX * 0.5, 16), 0);
       }
@@ -196,33 +200,30 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
 
   function turnOver() {
     cancelTimers();
-    setPanel("choose");
+    setCopied(null);
+    setBlocked(null);
     setTurned(true);
-    motion.current?.turnBy(1);
+    motion.current?.turn(true);
   }
 
   function turnBack() {
     cancelTimers();
     setTurned(false);
-    motion.current?.turnBy(panel === "copied" ? 1 : -1);
+    motion.current?.turn(false);
   }
 
-  async function copy(what: "prompt" | "command") {
+  async function copy(what: Kind) {
     if (!install) return;
-    setKind(what);
+    cancelTimers();
     try {
       await navigator.clipboard.writeText(install[what]);
     } catch {
-      setPanel("failed"); // the browser blocked it; show the text to copy by hand, for as long as it's needed
+      setBlocked(what); // show the text to copy by hand, for as long as it's needed
       return;
     }
-    cancelTimers();
-    motion.current?.turnBy(2);
-    later(() => setPanel("copied"), SWAP_MS);
-    later(() => {
-      setTurned(false);
-      motion.current?.turnBy(1);
-    }, COPIED_MS);
+    setCopied(what);
+    motion.current?.hop();
+    later(turnBack, COPIED_MS);
   }
 
   const facts = [
@@ -293,43 +294,33 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
               {install && (
                 <div className="swing-tag-side swing-tag-back" inert={!turned}>
                   <Paper height={height} fill="#fffefa" ring="#d9b98a" />
-                  {panel === "choose" && (
+                  {blocked ? (
+                    <>
+                      <p>Your browser blocked the copy. Here&rsquo;s the {blocked}:</p>
+                      <code tabIndex={0}>{install[blocked]}</code>
+                    </>
+                  ) : (
                     <>
                       <button ref={promptButton} type="button" onClick={() => copy("prompt")} className="swing-tag-choice">
                         <span>
-                          <b>Copy prompt</b>
+                          <ChoiceTitle copied={copied === "prompt"}>Copy prompt</ChoiceTitle>
                           <AgentLogos />
                         </span>
-                        <CopyIcon />
+                        {copied === "prompt" ? <CheckIcon /> : <CopyIcon />}
                       </button>
                       <button type="button" onClick={() => copy("command")} className="swing-tag-choice">
                         <span>
-                          <b>Copy command</b>
+                          <ChoiceTitle copied={copied === "command"}>Copy command</ChoiceTitle>
                           <small>For your terminal</small>
                         </span>
-                        <CopyIcon />
+                        {copied === "command" ? <CheckIcon /> : <CopyIcon />}
                       </button>
                     </>
                   )}
-                  {panel === "copied" && (
-                    <div className="swing-tag-copied">
-                      <CheckIcon />
-                      <strong>Copied!</strong>
-                      <p>{PASTE[kind]}</p>
-                    </div>
-                  )}
-                  {panel === "failed" && (
-                    <>
-                      <p>Your browser blocked the copy. Here&rsquo;s the {kind}:</p>
-                      <code tabIndex={0}>{install[kind]}</code>
-                    </>
-                  )}
-                  {panel !== "copied" && (
-                    <button type="button" onClick={turnBack} className="swing-tag-link swing-tag-return">
-                      <BackIcon />
-                      Back
-                    </button>
-                  )}
+                  <button type="button" onClick={turnBack} className="swing-tag-link swing-tag-return">
+                    <BackIcon />
+                    Back
+                  </button>
                 </div>
               )}
             </div>
@@ -344,8 +335,8 @@ export function SwingTag({ author, logo, verified, href, installs, stars, update
         </svg>
       </div>
       <span className="sr-only" aria-live="polite">
-        {turned && panel === "copied" && `Copied. ${PASTE[kind]}`}
-        {turned && panel === "failed" && `The copy was blocked. The ${kind} is shown on the tag.`}
+        {turned && copied && `Copied. ${PASTE[copied]}`}
+        {turned && blocked && `The copy was blocked. The ${blocked} is shown on the tag.`}
       </span>
     </div>
   );
@@ -442,10 +433,21 @@ function CopyIcon() {
 
 function CheckIcon() {
   return (
-    <svg viewBox="0 0 44 44" width={44} height={44} fill="none" aria-hidden="true">
-      <circle cx="22" cy="22" r="22" fill="var(--color-accent)" />
-      <path d="m13.5 22.5 6 6 11.5-12.5" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" width={24} height={24} fill="none" className="swing-tag-check" aria-hidden="true">
+      <circle cx="12" cy="12" r="12" fill="var(--color-accent)" />
+      <path d="m7 12.4 3.4 3.4L17 9" pathLength={1} stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** Keyed, so the new words animate in. */
+function ChoiceTitle({ copied, children }: { copied: boolean; children: string }) {
+  return copied ? (
+    <b key="copied" className="swing-tag-copied">
+      Copied
+    </b>
+  ) : (
+    <b key="copy">{children}</b>
   );
 }
 
