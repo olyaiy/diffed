@@ -5,11 +5,21 @@ const REACH = 4000;
  * The hero ground: a green cutting mat with a ruled frame, a fine and a
  * coarse grid, angle guides fanning out from the bottom-left corner and
  * soft bands of shade across it. Purely decorative.
+ *
+ * With `clearCorner`, the grid isn't printed in the top-left corner and the
+ * green is even there, so white text on it stays readable. SkillHeading sets
+ * how many rows are left blank.
  */
-export function CuttingMat() {
+export function CuttingMat({ clearCorner = false }: { clearCorner?: boolean }) {
   return (
-    <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+    <div aria-hidden="true" className={`absolute inset-0 overflow-hidden ${clearCorner ? "mat-clear" : ""}`}>
       <div className="mat-shade" />
+      {clearCorner && (
+        <>
+          <div className="mat-even" />
+          <div className="mat-frame" />
+        </>
+      )}
 
       <div className="mat-ruler mat-ruler-x">
         {Array.from({ length: 48 }, (_, i) => (

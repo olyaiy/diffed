@@ -4,6 +4,7 @@ import { getCatalog, type Output } from "@/db/catalog";
 import { CuttingMat } from "@/components/cutting-mat";
 import { OutputFrame } from "@/components/output-frame";
 import { ScrollCompare } from "@/components/scroll-compare";
+import { SkillHeading } from "@/components/skill-heading";
 import { SwingTag } from "@/components/swing-tag";
 import { modelLabel } from "@/lib/model";
 
@@ -38,23 +39,14 @@ export default async function SkillPage({
   return (
     <main className="overflow-x-clip">
       {/* The same mat as the home page, holding the skill's name and its with/without pair. */}
-      <div className="relative text-white">
+      <div className="mat-page relative text-white">
         <div className="mat absolute inset-2 md:inset-3 rounded-[10px] overflow-hidden shadow-[0_24px_50px_-28px_rgba(20,40,30,0.6),0_2px_6px_rgba(20,40,30,0.2)]">
-          <CuttingMat />
+          <CuttingMat clearCorner />
         </div>
 
-        <div className="relative max-w-[1200px] mx-auto px-6 md:px-12 pt-[96px] pb-14 md:pb-16 flex flex-col gap-12">
-          <header className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-10 items-start">
-            <div className="flex flex-col gap-3">
-              <div className="label text-white/70">
-                <Link href="/skills" className="hover:text-white">
-                  All skills
-                </Link>{" "}
-                <span className="mx-1.5">/</span> {skill.category}
-              </div>
-              <h1 className="font-display text-[48px] md:text-[64px] leading-[1.02] tracking-[-0.02em]">{skill.name}</h1>
-              <p className="text-white/80 text-[15px] leading-relaxed max-w-[560px]">{skill.description}</p>
-            </div>
+        <div className="mat-column relative pt-[92px] md:pt-[104px] pb-14 md:pb-16 flex flex-col gap-12">
+          <header className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-10 lg:gap-6 items-start">
+            <SkillHeading key={skill.id} name={skill.name} category={skill.category} description={skill.description} />
             <SwingTag
               author={skill.author}
               logo={skill.authorLogo}

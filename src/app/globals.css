@@ -136,6 +136,77 @@ body {
   }
 }
 
+/*
+ * A mat with a blank corner for a heading, and a column that lines up with the
+ * grid. The text sits --pad inside its box on every side, at any window width,
+ * and the grid starts again exactly on one of its own heavy lines. How many rows
+ * stay blank depends on the text, so SkillHeading measures it and sets --clear-rows.
+ */
+.mat-page {
+  container-type: inline-size;
+  --mat-gap: 12px;
+  --mat-inset: 28px;
+  --mat-major: 128px;
+  --pad: 32px;
+}
+.mat-page > * {
+  /* On very wide windows the column moves in by whole squares, the same on both sides. */
+  --shift: round(down, max(0px, (100cqw - 2 * (var(--mat-gap) + var(--mat-inset)) - 1360px) / 2), var(--mat-major));
+}
+.mat-column {
+  padding-inline: calc(var(--mat-gap) + var(--mat-inset) + var(--shift) + var(--pad));
+}
+.mat-clear {
+  /* Five squares wide: the 576px text column plus --pad on both sides. */
+  --clear-from: var(--shift);
+  --clear-to: calc(var(--shift) + 5 * var(--mat-major));
+  --clear-h: calc(var(--clear-rows, 2) * var(--mat-major));
+  --text-end: calc(var(--mat-inset) + var(--clear-to) - var(--pad));
+}
+.mat-clear .mat-grid {
+  border-color: transparent;
+  mask-image:
+    linear-gradient(90deg, #000 var(--clear-from), transparent 0 var(--clear-to), #000 0),
+    linear-gradient(180deg, transparent var(--clear-h), #000 0);
+}
+.mat-frame {
+  position: absolute;
+  inset: var(--mat-top) var(--mat-inset) var(--mat-inset);
+  border: var(--mat-rule) solid rgba(255, 255, 255, 0.8);
+}
+/* One deep, even green behind the text, getting lighter to its right. */
+.mat-even {
+  --even: 25 112 77;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--even)) calc(var(--text-end) - 140px),
+    rgb(var(--even) / 0.86) calc(var(--text-end) - 20px),
+    rgb(var(--even) / 0.5) calc(var(--text-end) + 130px),
+    rgb(var(--even) / 0.16) calc(var(--text-end) + 280px),
+    transparent calc(var(--text-end) + 400px)
+  );
+}
+/* With the tag below the text instead of beside it, the whole width is blank. */
+@media (max-width: 1023px) {
+  .mat-clear {
+    --clear-to: 100%;
+    --text-end: 100cqw;
+  }
+}
+@media (max-width: 767px) {
+  .mat-page {
+    --mat-gap: 8px;
+    --mat-inset: 12px;
+    --mat-major: 96px;
+    --pad: 16px;
+  }
+  .mat-clear {
+    --clear-h: calc(var(--clear-rows, 3) * var(--mat-major));
+  }
+}
+
 /* A print laid on the mat: white border, a little lift. */
 .print {
   background: #fff;
