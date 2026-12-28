@@ -1,13 +1,13 @@
 /* A shop tag hanging from the top of the mat. swing-tag.tsx places and moves it. */
 
-/* Cuts the string off at the mat's top edge: 96px of page padding, less the mat's 12px inset.
+/* Cuts the string off at the mat's top edge: 104px of page padding, less the mat's 12px inset.
    The other sides are left open, so the tag can be pulled anywhere. */
 .swing-tag-clip {
   position: relative;
   z-index: 10;
   width: 256px;
   margin: 0 auto;
-  clip-path: inset(-84px -100vw -100vh);
+  clip-path: inset(-92px -100vw -100vh);
 }
 
 .swing-tag {
