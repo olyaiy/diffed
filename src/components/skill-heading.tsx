@@ -16,8 +16,9 @@ const FADE =
 
 /**
  * The skill's name and description, printed straight on the mat. It tells the
- * mat how many grid rows to leave blank behind it. Descriptions can run past
- * 100 words, so long ones are cut short until asked for.
+ * mat how many grid rows to leave blank behind it, and next to the tag it stays
+ * inside the five blank columns (see .mat-clear). Descriptions can run past 100
+ * words, so long ones are cut short until asked for.
  */
 export function SkillHeading({
   name,
@@ -56,7 +57,7 @@ export function SkillHeading({
   }, [open]);
 
   return (
-    <div ref={root} className="min-w-0 self-start">
+    <div ref={root} className="min-w-0 self-start lg:max-w-[calc(5*var(--mat-major)-var(--pad))]">
       <div className="label !text-[12px] font-medium mb-3">
         <Link href="/skills" className="hover:underline underline-offset-4">
           All skills
