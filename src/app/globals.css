@@ -139,7 +139,7 @@ body {
 /*
  * A mat with a blank corner for a heading, and a column that lines up with the
  * grid. The text sits --pad inside its box on every side, at any window width,
- * and the grid starts again exactly on one of its own heavy lines. How many rows
+ * and the grid starts again on a heavy line or halfway between two. How many rows
  * stay blank depends on the text, so SkillHeading measures it and sets --clear-rows.
  */
 .mat-page {
@@ -168,6 +168,16 @@ body {
   mask-image:
     linear-gradient(90deg, #000 var(--clear-from), transparent 0 var(--clear-to), #000 0),
     linear-gradient(180deg, transparent var(--clear-h), #000 0);
+}
+/* Closes the blank corner when it ends halfway down a square, where the grid has no heavy line of its own. */
+.mat-clear .mat-grid::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--clear-h) - var(--mat-rule));
+  left: var(--clear-from);
+  width: calc(var(--clear-to) - var(--clear-from));
+  height: min(var(--mat-rule), mod(var(--clear-h), var(--mat-major)));
+  background: rgba(255, 255, 255, 0.3);
 }
 .mat-frame {
   position: absolute;

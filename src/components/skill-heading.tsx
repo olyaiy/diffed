@@ -48,7 +48,8 @@ export function SkillHeading({
       if (p && !open) setLong(p.scrollHeight > p.clientHeight + 2);
       const row = parseFloat(getComputedStyle(grid).getPropertyValue("--mat-major"));
       const depth = el.getBoundingClientRect().bottom - grid.getBoundingClientRect().top + GAP;
-      if (row > 0) scope.style.setProperty("--clear-rows", String(Math.max(1, Math.ceil(depth / row))));
+      // Half rows are allowed: each is one number on the ruler.
+      if (row > 0) scope.style.setProperty("--clear-rows", String(Math.max(1, Math.ceil((depth / row) * 2) / 2)));
     };
     const observer = new ResizeObserver(measure);
     observer.observe(el);
