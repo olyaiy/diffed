@@ -1,0 +1,106 @@
+/* Paper stickers in one row, straight on the mat. */
+.stickers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.stickers-row {
+  --fade: 44px;
+  --l: 0px;
+  --r: 0px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  /* Room for the shadows, which scrolling would otherwise cut off. */
+  margin-left: -6px;
+  padding: 6px 6px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 8px;
+  mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent);
+}
+.stickers-row::-webkit-scrollbar {
+  display: none;
+}
+.stickers-row[data-left] {
+  --l: var(--fade);
+}
+.stickers-row[data-right] {
+  --r: var(--fade);
+}
+.stickers-row:focus-visible {
+  outline: 2px solid #fff;
+}
+
+.sticker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px 0 9px;
+  border: 2.5px solid #fff;
+  border-radius: 99px;
+  background: var(--fill);
+  color: var(--color-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow:
+    0 0.5px 1px rgba(3, 21, 13, 0.5),
+    0 3px 6px rgba(3, 21, 13, 0.28);
+}
+.sticker svg {
+  color: var(--icon);
+}
+.sticker:nth-child(4n + 1) {
+  --fill: #f3d679;
+  --icon: #8a5a06;
+}
+.sticker:nth-child(4n + 2) {
+  --fill: #f0a27c;
+  --icon: #9c3812;
+}
+.sticker:nth-child(4n + 3) {
+  --fill: #bbd2f0;
+  --icon: #25518f;
+}
+.sticker:nth-child(4n) {
+  --fill: #cbdfbf;
+  --icon: #2f652b;
+}
+
+.stickers-arrows {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  margin-top: -4px;
+}
+.stickers-arrows button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 99px;
+  color: #fff;
+  cursor: pointer;
+}
+.stickers-arrows button:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.stickers-arrows button:focus-visible {
+  outline: 2px solid #fff;
+}
+.stickers-arrows button[aria-disabled="true"] {
+  opacity: 0.4;
+  background: none;
+  cursor: default;
+}
+/* Touch screens swipe instead. */
+@media (hover: none) {
+  .stickers-arrows {
+    display: none;
+  }
+}

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { SkillStickers } from "@/components/skill-stickers";
+import type { Sticker } from "@/lib/skills/stickers";
 
 /** Room kept between the last line of text and where the grid starts again. */
 const GAP = 24;
@@ -17,7 +19,17 @@ const FADE =
  * mat how many grid rows to leave blank behind it. Descriptions can run past
  * 100 words, so long ones are cut short until asked for.
  */
-export function SkillHeading({ name, category, description }: { name: string; category: string; description: string }) {
+export function SkillHeading({
+  name,
+  category,
+  description,
+  stickers = [],
+}: {
+  name: string;
+  category: string;
+  description: string;
+  stickers?: Sticker[];
+}) {
   const root = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
@@ -44,7 +56,7 @@ export function SkillHeading({ name, category, description }: { name: string; ca
   }, [open]);
 
   return (
-    <div ref={root} className="justify-self-start self-start">
+    <div ref={root} className="min-w-0 self-start">
       <div className="label !text-[12px] font-medium mb-3">
         <Link href="/skills" className="hover:underline underline-offset-4">
           All skills
@@ -74,6 +86,7 @@ export function SkillHeading({ name, category, description }: { name: string; ca
           </button>
         )}
       </div>
+      {stickers.length > 0 && <SkillStickers stickers={stickers} />}
     </div>
   );
 }
