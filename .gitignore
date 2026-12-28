@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local snapshots of Neon rows and R2 objects (may contain unpublished data)
 /backup/
+
+# Private local generation attempts
+/.pairs/

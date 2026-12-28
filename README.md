@@ -80,3 +80,20 @@ For a design made another way, pass what's missing: `--model`, `--prompt <file>`
 | `npm run capture-full` | Adds whole-page screenshots to designs that lack one |
 | `npm run db:generate`, `db:migrate` | Create and apply a database change |
 | `npm run db:seed` | Loads the examples into a new database |
+
+## Local paired smoke test
+
+Apple Silicon macOS with sandbox-exec, Node 22 and npm dependencies. Install the browser once with `npx playwright install chromium --only-shell`. Use the two unmodified files from [Frontend Design at 41bbe19](https://github.com/anthropics/skills/tree/41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f/skills/frontend-design). The default folder is `~/diffed-runs/shootout/skills/frontend-design`. Override it with `--skill /path/to/frontend-design`. Both hashes and the scanner must pass.
+
+```bash
+npm test                    # offline event replay and negative cases
+npm run pair                # offline SDK + simulated model + real Chromium
+# Only after approving $2 for this pair and exporting ANTHROPIC_API_KEY
+npm run pair -- --live --budget-usd 2
+```
+
+The offline fixture scripts the model's replies and usage. It exercises the actual SDK Skill tool and produces identical sample pages. It provides no design or billing evidence. Live mode asks Opus 4.6 for Hookbench in two fresh sessions in random order. Both get the same brief and only the Skill tool. Treatment additionally exposes and explicitly requests frontend-design. A matched tool call and successful result are required. No injection fallback.
+
+Each attempt gets 180 seconds, three SDK turns (Skill expansion counts), two Messages requests, 40k estimated input and 8192 output tokens per request, and a $1 SDK budget. The parent counts tokens before forwarding and holds the only API key. At [standard rates](https://platform.claude.com/docs/en/about-claude/pricing), Opus 4.6 costs $5/M uncached input and $25/M output, or about $0.81 per attempt at those token limits. Estimates can differ from billing. Recheck prices before live use.
+
+Inspect the printed `.pairs/<id>/manifest.json` and each arm's PNGs. Nonzero exit flags a failed comparison. Checks cover two commands, overflow, browser errors and Replay event at both sizes. Review clipping manually. Keep generated HTML private and untrusted. The CLI uses separate macOS sandbox profiles for the SDK (local gateway only) and offline Chromium. This is a local prototype for the pinned Skill only. Nothing is ingested or published.
