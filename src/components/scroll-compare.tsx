@@ -36,7 +36,7 @@ export function ScrollCompare({ left, right }: { left: Side; right: Side }) {
   return (
     <div className="grid gap-6 md:gap-8 grid-cols-1 md:grid-cols-2">
       {[left, right].map((side, i) => (
-        <figure key={i} className="flex flex-col gap-3">
+        <figure key={i} className="folder">
           <div className="print">
             <Pane side={side} paneRef={panes[i]} onScroll={() => sync(i)} />
           </div>

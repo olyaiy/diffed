@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCatalog, type Output } from "@/db/catalog";
+import { getCatalog } from "@/db/catalog";
 import { CuttingMat } from "@/components/cutting-mat";
+import { FolderTab } from "@/components/folder-tab";
 import { OutputFrame } from "@/components/output-frame";
 import { ScrollCompare } from "@/components/scroll-compare";
 import { SkillHeading } from "@/components/skill-heading";
 import { SwingTag } from "@/components/swing-tag";
-import { modelLabel } from "@/lib/model";
 
 export default async function SkillPage({
   params,
@@ -62,24 +62,17 @@ export default async function SkillPage({
 
           <section className="flex flex-col gap-5">
             <div className="grid gap-6 md:gap-8 grid-cols-1 md:grid-cols-2">
-              <figure className="flex flex-col gap-3">
-                <div className="print md:rotate-[-0.6deg]">
+              <figure className="folder md:rotate-[-0.6deg]">
+                <div className="print">
                   <OutputFrame src={before?.poster ?? null} eager title="No skill" />
                 </div>
-                <figcaption className="label text-white/75">Without · no skill<MadeBy output={before} /></figcaption>
+                <FolderTab title="No skill" output={before} plain />
               </figure>
-              <figure className="flex flex-col gap-3">
-                <div className="print md:rotate-[0.5deg]">
+              <figure className="folder md:rotate-[0.5deg]">
+                <div className="print">
                   <OutputFrame src={after?.poster ?? null} eager title={skill.name} />
                 </div>
-                <figcaption className="label text-white flex justify-between gap-3">
-                  <span>With {skill.name}<MadeBy output={after} /></span>
-                  {after && (
-                    <a href={after.live} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
-                      Open live design ↗
-                    </a>
-                  )}
-                </figcaption>
+                <FolderTab title={`With ${skill.name}`} output={after} />
               </figure>
             </div>
             {examples.length > 1 && (
@@ -136,22 +129,13 @@ export default async function SkillPage({
                   full: commandPair.base?.full ?? null,
                   poster: commandPair.base?.poster ?? null,
                   title: "Plain design",
-                  caption: <figcaption className="label text-white/75">Starting design · no skill<MadeBy output={commandPair.base} /></figcaption>,
+                  caption: <FolderTab title="Starting design" output={commandPair.base} plain />,
                 }}
                 right={{
                   full: commandPair.result?.full ?? null,
                   poster: commandPair.result?.poster ?? null,
                   title: `After /${activeCommand.command}`,
-                  caption: (
-                    <figcaption className="label text-white flex justify-between gap-3">
-                      <span>After /{activeCommand.command}<MadeBy output={commandPair.result} /></span>
-                      {commandPair.result?.live && (
-                        <a href={commandPair.result.live} target="_blank" rel="noreferrer" className="text-white/75 hover:text-white">
-                          Open live design ↗
-                        </a>
-                      )}
-                    </figcaption>
-                  ),
+                  caption: <FolderTab title={`After /${activeCommand.command}`} output={commandPair.result} />,
                 }}
               />
             </section>
@@ -160,17 +144,5 @@ export default async function SkillPage({
       </div>
 
     </main>
-  );
-}
-
-/** Which model made a design, and with which skill version if the skill has been updated since. */
-function MadeBy({ output }: { output: Output | null | undefined }) {
-  if (!output) return null;
-  return (
-    <span className="text-white/75">
-      {" "}
-      · {modelLabel(output.model)}
-      {output.olderVersion && ` · older version ${output.olderVersion}`}
-    </span>
   );
 }

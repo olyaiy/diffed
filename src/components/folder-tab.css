@@ -1,0 +1,129 @@
+/*
+ * A folder tab hanging out from under a picture. The figure is what tilts, so the
+ * tab always follows the picture's edge. It is two slanted halves that overlap in
+ * the middle, which keeps the corners round.
+ */
+.folder {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+}
+.folder figcaption {
+  --tuck: 10px;
+  position: relative;
+  z-index: -1;
+  display: flex;
+  margin-top: calc(-1 * var(--tuck));
+  padding: 0 14px;
+  color: var(--color-ink);
+  filter: drop-shadow(0 1px 1px rgba(4, 30, 19, 0.3)) drop-shadow(0 5px 6px rgba(4, 30, 19, 0.22));
+}
+.folder-tab {
+  --paper: #f0764a;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: calc(var(--tuck) + 5px) 18px 6px;
+  line-height: 16px;
+  transition: transform 0.18s ease-out;
+}
+.folder-plain {
+  --paper: #e3e9e0;
+}
+.folder-tab::before,
+.folder-tab::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  background: var(--paper);
+}
+.folder-tab::before {
+  left: 5px;
+  right: 40%;
+  border-bottom-left-radius: 6px;
+  transform: skewX(16deg);
+}
+.folder-tab::after {
+  left: 40%;
+  right: 5px;
+  border-bottom-right-radius: 6px;
+  transform: skewX(-16deg);
+}
+
+/* The name drops to a second line when it doesn't fit. Both parts have the
+   divider on their left, and it is cut off for whichever one starts a line. */
+.folder-text {
+  min-width: 0;
+  overflow: hidden;
+}
+.folder-text > span {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -17px;
+}
+.folder-text strong,
+.folder-model {
+  position: relative;
+  padding-left: 17px;
+}
+.folder-tab strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.folder-model {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.folder-model + strong::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}
+.folder-model svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+.folder-arrow {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Pulls the tab out a little. There is spare paper under the picture for this. */
+a.folder-tab:hover {
+  transform: translateY(4px);
+}
+a.folder-tab:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@container (max-width: 500px) {
+  .folder figcaption {
+    padding: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folder-tab {
+    transition: none;
+  }
+}
