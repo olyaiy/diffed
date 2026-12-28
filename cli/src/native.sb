@@ -1,0 +1,7 @@
+;; The signed CLI needs the macOS Keychain helper for its own login.
+;; No config file, settings, history, personal Skill, shell or interpreter is allowed.
+(allow process-fork)
+(allow process-exec file-map-executable file-read* (literal "/usr/bin/security"))
+(allow mach-lookup (global-name "com.apple.securityd" "com.apple.trustd"
+    "com.apple.securityd.xpc" "com.apple.securityd.system" "com.apple.SecurityServer"))
+(allow file-read* (literal (param "KEYCHAIN")))

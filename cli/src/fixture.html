@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter House · offline fixture</title>
+<style>
+*{box-sizing:border-box}
+body{color:#203727;margin:0;background:#f8f4e8;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1070px;padding:clamp(22px,6vw,72px);margin:auto}
+header,footer{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #203727;padding:0 0 14px;gap:14px}
+header b{font:bold 21px Georgia,serif;letter-spacing:-.7px}
+small{font:12px ui-monospace,monospace}
+article{display:grid;grid-template-columns:1fr .81fr;align-items:center;gap:6%;padding:10% 0}
+h1{margin:0;font:normal clamp(47px,8.3vw,96px)/.95 Georgia,serif;letter-spacing:-.06em}
+p{max-width:38ch;margin:26px 0 30px}
+svg{width:100%}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+input,summary{font:inherit;padding:13px 16px;border:1px solid #213829;border-radius:5px;width:100%;color:inherit;background:transparent}
+summary{display:block;list-style:none;text-align:center;background:#203727;color:white;margin-top:8px;cursor:pointer}
+summary:hover{background:#395940}
+footer{border:0;border-top:1px solid #203727;padding:18px 0}
+@media(max-width:590px){article{display:flex;flex-direction:column-reverse;gap:24px;align-items:flex-start}svg{height:23vh}header b{font-size:18px}section{width:100%}p{margin:18px 0}}
+</style>
+</head>
+<body>
+<main>
+<header><b>Chapter House</b><small>Offline fixture</small></header>
+<article>
+<section><h1>Come read<br>with us.</h1>
+<p>One novel a month, a pot of tea and a seat at the table. Join the neighborhood book club at Cedar Street Library.</p>
+<div><label for="email">Email address</label><input type="email" required id="email" placeholder="reader@example.com" autocomplete="off"><details><summary>Save my seat</summary><p role="status">Seat saved for this demo. No email was sent.</p></details></div>
+</section>
+<svg viewBox="0 0 330 400" role="img" aria-label="Three colorful books and a steaming tea cup">
+<path fill="#e5e6c6" d="M0 400V164a165 165 0 0 1 330 0v236z"/>
+<g stroke="#203727" stroke-width="4" stroke-linejoin="round">
+<path fill="#ffd062" d="M43 318h245v47H43a24 24 0 0 1 0-47z"/><path fill="#fffbee" d="M260 326h28v31h-28q-12-16 0-31z"/>
+<path fill="#e26141" d="M312 269H79v49h233q-18-24 0-49z"/><path fill="#fffbee" d="M103 277h202v33H103q-16-16 0-33z"/>
+<path fill="#203727" d="M57 218h224v51H57a26 26 0 0 1 0-51z"/>
+<path stroke="#f8f4e8" fill="none" d="M63 220v47m10-47v47m171-47v47m-10-47v47M105 244h97"/>
+<path fill="#fffbee" d="M211 146c59-30 53 57-4 44l2-14c35 7 37-34 1-17zM88 133h137q-1 79-66 85-70-4-71-85z"/>
+<ellipse cx="156" cy="133" rx="68" ry="12" fill="#855331"/>
+<path d="M142 104c21-27-25-27-3-55m35 55c28-28-16-28 5-52" fill="none" stroke-linecap="round"/>
+</g></svg>
+</article>
+<footer><small>First Sunday · 11 am</small><small>Free to join</small></footer>
+</main>
+</body></html>
