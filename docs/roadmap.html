@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diffed CLI · Roadmap</title>
+<style>
+body{margin:0 auto;max-width:720px;font:15px/1.45 var(--font-sans,system-ui);color:var(--foreground,#18362c)}
+header,div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+header{padding:9px 0;border-bottom:1px solid var(--border,#c7d2cc)}
+strong{font-size:22px;letter-spacing:-.7px}
+small,b,code{font:12px var(--font-mono,monospace)}
+small{opacity:.75}
+ul{list-style:none;margin:0;padding:0 0 0 13px}
+li{position:relative;padding-left:23px}
+li:before,li:after{content:"";position:absolute;top:0;left:0;border-left:1px solid var(--border,#bdcbc5);bottom:0}
+li:after{height:19px;width:16px;border-bottom:1px solid var(--border,#bdcbc5);border-radius:0 0 0 6px}
+li:last-child:before{display:none}
+div{min-height:39px}
+b{font-size:11px;white-space:nowrap;letter-spacing:.3px;text-transform:uppercase}
+.now,.done{color:var(--success,#137355);font-weight:700}
+.next{color:var(--info,#245fc3);font-weight:700}
+section{margin-top:15px;background:var(--secondary,#ecf3ef);padding:16px;border-radius:var(--radius,10px)}
+p{margin:5px 0}footer{display:flex;justify-content:space-between;margin-top:12px;gap:6px;flex-wrap:wrap}
+@media(max-width:480px){body{font-size:13px}ul{padding-left:6px}li{padding-left:13px}li:after{width:9px}b,small{font-size:10px}}
+</style>
+<header><strong>Diffed CLI</strong><small>27 Dec 2026 · Frontend</small></header>
+<ul><li><div><strong style="font-size:17px">Agent request or manual CLI</strong></div>
+<ul><li><div class="now">Diffed Harness Orchestrator<b>Live verified</b></div>
+<ul><li><div>Without Skill<small>Live passed</small></div></li>
+<li><div>With Skill<small>Live passed</small></div></li></ul></li>
+<li><div class="next">Side-by-side viewer<b>Working</b></div>
+<ul><li><div>Session progress<small>Working</small></div></li>
+<li><div>Open both websites<small>Working</small></div></li>
+<li><div>Automated scoring<small>Deferred</small></div></li></ul></li>
+<li><div><strong style="font-size:15px">Experiment records</strong><small>Local JSON saved</small></div></li></ul></li></ul>
+<section><b class="now">Next milestone · Clean setup</b>
+<p>The first Opus 4.6 pair is verified. Make the same command work on another Mac without private setup paths.</p>
+<small>Native Claude Code · Max · Apple Silicon · Visual previews only</small></section>
+<footer><code>diffed check --offline</code><small>Local build</small></footer>
+</html>

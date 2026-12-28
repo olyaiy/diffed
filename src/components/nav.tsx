@@ -26,6 +26,9 @@ export function Nav() {
           <Link href="/skills" className={link}>
             Skills
           </Link>
+          <Link href="/docs" className={link} aria-current={(path === "/docs" || path.startsWith("/docs/")) ? "page" : undefined}>
+            Docs
+          </Link>
           <Link href="/#method" className={`${link} hidden sm:inline`}>
             Method
           </Link>
