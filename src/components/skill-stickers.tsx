@@ -6,6 +6,8 @@ import "./skill-stickers.css";
 
 /** How far the mouse moves before a press counts as dragging the row. */
 const DRAG = 4;
+/** The row's own padding. With no more than this hidden, every sticker is in full view and nothing fades. */
+const EDGE = 6;
 
 /**
  * One row of stickers saying what the skill does, each with a note that explains
@@ -24,8 +26,8 @@ export function SkillStickers({ stickers }: { stickers: Sticker[] }) {
   const measure = () => {
     const el = row.current;
     if (!el) return;
-    const left = el.scrollLeft > 2;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    const left = el.scrollLeft > EDGE;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - EDGE;
     setMore((old) => (old.left === left && old.right === right ? old : { left, right }));
   };
 
@@ -111,10 +113,11 @@ export function SkillStickers({ stickers }: { stickers: Sticker[] }) {
         onPointerCancel={release}
       >
         {stickers.map((s, i) => (
-          <li key={s.label}>
+          <li key={s.id}>
             <button
               type="button"
               className="sticker"
+              data-color={s.color}
               aria-describedby={`${id}-${i}`}
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse" && !drag.current?.moved) setActive(i);

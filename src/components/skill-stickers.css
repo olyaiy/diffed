@@ -69,19 +69,19 @@
 .sticker svg {
   color: var(--icon);
 }
-li:nth-child(4n + 1) > .sticker {
+.sticker[data-color="yellow"] {
   --fill: #f3d679;
   --icon: #8a5a06;
 }
-li:nth-child(4n + 2) > .sticker {
+.sticker[data-color="orange"] {
   --fill: #f0a27c;
   --icon: #9c3812;
 }
-li:nth-child(4n + 3) > .sticker {
+.sticker[data-color="blue"] {
   --fill: #bbd2f0;
   --icon: #25518f;
 }
-li:nth-child(4n) > .sticker {
+.sticker[data-color="green"] {
   --fill: #cbdfbf;
   --icon: #2f652b;
 }

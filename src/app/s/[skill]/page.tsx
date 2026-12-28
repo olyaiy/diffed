@@ -7,7 +7,7 @@ import { OutputFrame } from "@/components/output-frame";
 import { ScrollCompare } from "@/components/scroll-compare";
 import { SkillHeading } from "@/components/skill-heading";
 import { SwingTag } from "@/components/swing-tag";
-import { STICKERS } from "@/lib/skills/stickers";
+import { stickersFor } from "@/lib/skills/stickers";
 
 export default async function SkillPage({
   params,
@@ -47,7 +47,7 @@ export default async function SkillPage({
 
         <div className="mat-column relative pt-[92px] md:pt-[104px] pb-14 md:pb-16 flex flex-col gap-12">
           <header className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-10 lg:gap-6 items-start">
-            <SkillHeading key={skill.id} name={skill.name} category={skill.category} description={skill.description} stickers={STICKERS[skill.id]} />
+            <SkillHeading key={skill.id} name={skill.name} category={skill.category} description={skill.description} stickers={stickersFor(skill.id)} />
             <SwingTag
               author={skill.author}
               logo={skill.authorLogo}
