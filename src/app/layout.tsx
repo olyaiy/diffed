@@ -24,7 +24,7 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: "Diffed — design skills, side by side",
-  description: "A directory of design skills that shows what each one actually makes, next to the same page made without it.",
+  description: "Compare what your coding agent builds from the same prompt with and without a design Skill.",
 };
 
 export default function RootLayout({
