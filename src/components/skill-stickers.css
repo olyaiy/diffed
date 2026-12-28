@@ -1,8 +1,8 @@
 /* Paper stickers in one row, straight on the mat. */
 .stickers {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  position: relative;
+  /* Keeps the note above the pictures and the swing tag. */
+  z-index: 20;
   margin-top: 14px;
 }
 .stickers-row {
@@ -10,12 +10,13 @@
   --l: 0px;
   --r: 0px;
   display: flex;
-  gap: 8px;
-  min-width: 0;
+  gap: 6px;
   /* Room for the shadows, which scrolling would otherwise cut off. */
   margin-left: -6px;
   padding: 6px 6px 10px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--fade);
   scrollbar-width: none;
   border-radius: 8px;
   mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent);
@@ -29,78 +30,100 @@
 .stickers-row[data-right] {
   --r: var(--fade);
 }
-.stickers-row:focus-visible {
-  outline: 2px solid #fff;
+/* A mouse can drag the row, since a plain wheel can't scroll sideways. */
+.stickers-row[data-left],
+.stickers-row[data-right] {
+  cursor: grab;
+}
+.stickers-row[data-dragging] {
+  cursor: grabbing;
+}
+.stickers-row li {
+  flex: none;
 }
 
 .sticker {
-  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 13px 0 9px;
-  border: 2.5px solid #fff;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px 0 7px;
+  border: 2px solid #fff;
   border-radius: 99px;
   background: var(--fill);
   color: var(--color-ink);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
+  cursor: inherit;
+  user-select: none;
   box-shadow:
     0 0.5px 1px rgba(3, 21, 13, 0.5),
     0 3px 6px rgba(3, 21, 13, 0.28);
 }
+.sticker:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1.5px;
+}
 .sticker svg {
   color: var(--icon);
 }
-.sticker:nth-child(4n + 1) {
+li:nth-child(4n + 1) > .sticker {
   --fill: #f3d679;
   --icon: #8a5a06;
 }
-.sticker:nth-child(4n + 2) {
+li:nth-child(4n + 2) > .sticker {
   --fill: #f0a27c;
   --icon: #9c3812;
 }
-.sticker:nth-child(4n + 3) {
+li:nth-child(4n + 3) > .sticker {
   --fill: #bbd2f0;
   --icon: #25518f;
 }
-.sticker:nth-child(4n) {
+li:nth-child(4n) > .sticker {
   --fill: #cbdfbf;
   --icon: #2f652b;
 }
 
-.stickers-arrows {
-  flex: none;
-  display: flex;
-  gap: 2px;
-  margin-top: -4px;
+/* A small paper note under the sticker it explains. */
+.stickers-note {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 0;
+  width: max-content;
+  max-width: min(264px, 100%);
+  padding: 9px 12px 10px;
+  border-radius: 6px;
+  background: #fffefb;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-wrap: pretty;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(3, 21, 13, 0.35)) drop-shadow(0 8px 12px rgba(3, 21, 13, 0.28));
+  animation: stickers-note 0.14s ease-out 0.1s backwards;
 }
-.stickers-arrows button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 99px;
-  color: #fff;
-  cursor: pointer;
+.stickers-note::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: calc(var(--point, 50%) - 6px);
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: inherit;
+  transform: rotate(45deg);
 }
-.stickers-arrows button:hover {
-  background: rgba(255, 255, 255, 0.16);
+@keyframes stickers-note {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
-.stickers-arrows button:focus-visible {
-  outline: 2px solid #fff;
-}
-.stickers-arrows button[aria-disabled="true"] {
-  opacity: 0.4;
-  background: none;
-  cursor: default;
-}
-/* Touch screens swipe instead. */
-@media (hover: none) {
-  .stickers-arrows {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+  .stickers-note {
+    animation: none;
   }
 }
