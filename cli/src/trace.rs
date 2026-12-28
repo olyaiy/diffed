@@ -59,11 +59,11 @@ pub struct Trace<'a> {
     tool_id: Option<String>,
     launched: bool,
     expanded: bool,
+    user_receipts: Vec<String>,
     assistant: String,
     result: Option<String>,
 }
 
-const BAD_TOOL: &str = "Unexpected or unsuccessful Skill invocation";
 const INCOMPLETE: &str = "Missing prompt, assistant message or complete result";
 const BAD_MODEL: &str = "Claude Code returned a different or unverified model";
 
@@ -84,12 +84,42 @@ impl<'a> Trace<'a> {
             tool_id: None,
             launched: false,
             expanded: false,
+            user_receipts: Vec::new(),
             assistant: String::new(),
             result: None,
         }
     }
 
     pub fn accept(&mut self, event: &Value) -> Result<Option<&'static str>> {
+        let result = self.consume(event);
+        if result.is_err() && self.evidence.rejected_event.is_none() {
+            // Persist only a fixed label, never text, tool arguments or credentials.
+            let label = match event["type"].as_str() {
+                Some("assistant")
+                    if event["message"]["content"]
+                        .as_array()
+                        .is_some_and(|v| v.iter().any(|b| b["type"] == "tool_use")) =>
+                {
+                    "assistant.tool_use"
+                }
+                Some("assistant") => "assistant",
+                Some("user") if event["isReplay"] == true => "user.replay",
+                Some("user") if event["message"]["content"][0]["type"] == "tool_result" => {
+                    "user.tool_result"
+                }
+                Some("user") if event["isSynthetic"] == true => "user.synthetic",
+                Some("user") => "user",
+                Some("result") => "result",
+                Some("system") => "system",
+                Some("rate_limit_event") => "rate_limit_event",
+                _ => "other",
+            };
+            self.evidence.rejected_event = Some(label.into());
+        }
+        result
+    }
+
+    fn consume(&mut self, event: &Value) -> Result<Option<&'static str>> {
         let kind = event["type"].as_str().ok_or("Missing event type")?;
         if kind == "system" && event["subtype"] == "ui_invalidate" {
             return Ok(None);
@@ -256,20 +286,26 @@ impl<'a> Trace<'a> {
             match block["type"].as_str() {
                 Some("tool_use") => {
                     let input = &block["input"];
-                    if self.arm != Arm::Treatment
-                        || self.tool_id.is_some()
-                        || block["name"] != "Skill"
-                        || (input != &json!({"skill":skill::NAME})
-                            && input != &json!({"skill":skill::NAME,"args":""}))
+                    if self.arm != Arm::Treatment {
+                        return Err("Control attempted a tool call");
+                    }
+                    if block["name"] != "Skill" {
+                        return Err("Claude attempted a tool other than Skill");
+                    }
+                    if self.tool_id.is_some() {
+                        return Err("Claude requested a second Skill call. Only one is allowed");
+                    }
+                    if input != &json!({"skill":skill::NAME})
+                        && input != &json!({"skill":skill::NAME,"args":""})
                     {
-                        return Err(BAD_TOOL);
+                        return Err("Expected Frontend Design without arguments");
                     }
                     let id = block["id"]
                         .as_str()
                         .filter(|s| !s.is_empty() && s.len() <= 200)
-                        .ok_or(BAD_TOOL)?;
+                        .ok_or("Missing or invalid Skill call ID")?;
                     if self.assistant.to_ascii_lowercase().contains("<html") {
-                        return Err(BAD_TOOL);
+                        return Err("Claude started HTML before requesting the Skill");
                     }
                     self.evidence.invocation_id_sha256 = Some(files::digest(id));
                     self.tool_id = Some(id.into());
@@ -287,6 +323,26 @@ impl<'a> Trace<'a> {
     }
 
     fn user(&mut self, e: &Value) -> Result<Option<&'static str>> {
+        // Claude can replay receipts. Only deduplicate an identical validated
+        // user envelope with the same UUID in this session. Never skip tool calls.
+        let digest = e["uuid"]
+            .as_str()
+            .filter(|id| valid_uuid(id))
+            .map(|_| files::digest(e.to_string()));
+        if let Some(hash) = &digest
+            && self.user_receipts.contains(hash)
+        {
+            self.evidence.progress_events += 1;
+            return Ok(None);
+        }
+        let result = self.validate_user(e)?;
+        if let Some(hash) = digest {
+            self.user_receipts.push(hash);
+        }
+        Ok(result)
+    }
+
+    fn validate_user(&mut self, e: &Value) -> Result<Option<&'static str>> {
         let content = &e["message"]["content"];
         if e["message"]["role"] != "user" {
             return Err("Invalid user role");
@@ -296,13 +352,31 @@ impl<'a> Trace<'a> {
             self.evidence.prompt_sha256 = Some(files::digest(self.prompt));
             return Ok(None);
         }
-        if self.arm != Arm::Treatment
-            || self.tool_id.is_none()
-            || content.as_array().map(Vec::len) != Some(1)
-        {
-            return Err(BAD_TOOL);
+        if self.expanded {
+            return Err(match content[0]["type"].as_str() {
+                Some("tool_result") => "Received an extra tool result after Skill expansion",
+                _ if e["isReplay"] == true => "Unexpected prompt replay after Skill expansion",
+                _ if e["isSynthetic"] == true => {
+                    "Unexpected synthetic message after Skill expansion"
+                }
+                _ => "Unexpected user message after Skill expansion",
+            });
+        }
+        if self.arm != Arm::Treatment || self.tool_id.is_none() {
+            return Err("Expected the original prompt echo or a matching Skill call");
+        }
+        if content.as_array().map(Vec::len) != Some(1) {
+            return Err("Malformed Skill response");
         }
         let block = &content[0];
+        if !self.launched && block["type"] == "tool_result" {
+            if block["tool_use_id"].as_str() != self.tool_id.as_deref() {
+                return Err("Skill response did not match the requested call");
+            }
+            if block["is_error"] == true || e["tool_use_result"]["success"] == false {
+                return Err("Claude Code reported that Frontend Design failed to launch");
+            }
+        }
         if !self.launched
             && block["type"] == "tool_result"
             && block["tool_use_id"].as_str() == self.tool_id.as_deref()
@@ -322,10 +396,12 @@ impl<'a> Trace<'a> {
             let body = std::str::from_utf8(&file)
                 .ok()
                 .and_then(|s| s.split_once("\n---\n"))
-                .ok_or(BAD_TOOL)?
+                .ok_or("Missing Skill snapshot body")?
                 .1
                 .trim();
-            let text = block["text"].as_str().ok_or(BAD_TOOL)?;
+            let text = block["text"]
+                .as_str()
+                .ok_or("Missing Skill expansion text")?;
             let header = format!("Base directory for this skill: {}\n", dir.display());
             if text.strip_prefix(&header).map(str::trim) != Some(body) {
                 return Err("The native Skill expansion did not match the snapshot");
@@ -334,7 +410,7 @@ impl<'a> Trace<'a> {
             self.evidence.events.push("Skill.expanded");
             return Ok(None);
         }
-        Err(BAD_TOOL)
+        Err("Expected a successful Skill result followed by its native expansion")
     }
 
     fn result(&mut self, e: &Value) -> Result<Option<&'static str>> {
@@ -570,6 +646,43 @@ mod tests {
             let mut bad = stream.clone();
             bad.insert(5, event);
             assert!(replay(Arm::Treatment, work, &bad).is_err());
+        }
+    }
+
+    #[test]
+    fn replay_requires_exact_receipts_and_never_suppresses_tool_requests() {
+        let root = files::Scratch::new().unwrap();
+        let work = &root.0;
+        let arm = Arm::Treatment;
+        let mut stream = events(arm, work);
+        for i in [1, 3, 4] {
+            stream[i]["uuid"] = json!(format!("00000000-0000-4000-8000-{i:012}"));
+        }
+        let mut repeated = stream.clone();
+        repeated.splice(
+            5..5,
+            [stream[1].clone(), stream[3].clone(), stream[4].clone()],
+        );
+        let proof = replay(arm, work, &repeated).unwrap();
+        assert_eq!(proof.progress_events, 3);
+        assert_eq!(proof.events.len(), 3);
+        for (index, label, reason) in [
+            (1, "user.replay", "prompt replay"),
+            (2, "assistant.tool_use", "second Skill call"),
+            (3, "user.tool_result", "extra tool result"),
+            (4, "user.synthetic", "synthetic message"),
+        ] {
+            let mut evidence = Evidence::default();
+            let mut trace = Trace::new(&mut evidence, PROMPT, arm, false, work);
+            for item in &stream[..5] {
+                trace.accept(item).unwrap();
+            }
+            let mut altered = stream[index].clone();
+            altered["private"] = json!("never log raw input");
+            let err = trace.accept(&altered).unwrap_err();
+            assert!(err.contains(reason), "{err}");
+            assert_eq!(evidence.rejected_event.as_deref(), Some(label));
+            assert!(!json!(evidence).to_string().contains("never log"));
         }
     }
 

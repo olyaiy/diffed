@@ -6,7 +6,7 @@
 
 **Product decision** — A developer asks their coding agent to compare a design Skill on a new website. The **Diffed Harness Orchestrator** runs the same harness twice with fresh context, the same prompt, model, tools and limits. Only one session uses the Skill. Show progress, then open both websites side by side. A single manual CLI command invokes that same workflow. The homepage explains the tool and showcases a real example.
 
-**Current state** — [Rust CLI](../cli/README.md) completed its first native Opus 4.6 comparison on December 27. Book club signup page, 83 seconds, run `57f23b4000ea9ad4059637e46453219b`. Rechecked with `diffed verify`, all three local URLs and 16 Rust tests. Only the treatment recorded Skill.request → Skill.success → Skill.expanded. This establishes a working pair, not a design-quality finding.
+**Current state** — The [Rust CLI](../cli/README.md) verified a fresh Opus 4.6 book club pair and recovered a partial coffee comparison. The coffee retry (`87505b625112245a04f6acae1e371720`) reused the original page byte for byte and generated only the Frontend Design page in a 113-second run. Only that session recorded Skill.request → Skill.success → Skill.expanded. Both pairs support visual review. Neither establishes a design-quality effect.
 
 **Next** — Test first use on a clean setup. Replace machine-specific config and Skill paths with a documented setup and actionable checks. The macOS arm64 binary currently expects Claude Code 2.1.358, a dedicated Max login and the pinned Frontend Design folder. Keep sandbox checks intact. Viewer supports visual review only. Local npm packaging tested, no public package or deployment.
 
@@ -96,4 +96,5 @@ Update this file and [the roadmap](roadmap.html) after each milestone or scope d
 
 - **Dec 27** — Narrowed v1 to agent-led generation and side-by-side viewing. Automated evaluation and external capture deferred.
 
+- **Dec 27** — Fixed a tunnel timeout that could interrupt active responses after 90 seconds. Added partial previews, sanitized failure diagnostics and single-page retries. Verified live recovery, 18 Rust tests and 8 offline end-to-end tests.
 - **Dec 27** — Verified first native Rust pair and local viewer. First-use setup is the next priority.

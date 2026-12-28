@@ -35,7 +35,7 @@ impl Content {
         Self::read(pair).map(|(content, _)| content)
     }
 
-    fn read(pair: &Pair) -> Result<(Self, Value)> {
+    pub fn read(pair: &Pair) -> Result<(Self, Value)> {
         let root = &pair.root;
         let record: Value =
             serde_json::from_slice(&files::read(&root.join("manifest.json"), 64 * 1024)?)

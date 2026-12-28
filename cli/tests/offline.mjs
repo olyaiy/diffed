@@ -275,3 +275,56 @@ test("interrupt before the prompt cleans up and preserves a cancelled record", {
   assert.equal((await closed)[0], 130);
   assert.equal(json(manifest).status, "cancelled");
 });
+
+for (const missing of ["control", "treatment"]) {
+  test(`retry only the missing ${missing}, preserve the source and reject tampering`, async t => {
+    const { run, env, cwd } = fixture(t);
+    const saved = missing === "control" ? "treatment" : "control";
+    // Simulate a late write failure without touching the signed CLI or sandbox.
+    const child = spawn(bin, args, { env, cwd, stdio: ["ignore","pipe","pipe"] });
+    const closed = once(child,"close");
+    const events = [];
+    let manifest;
+    for await (const line of createInterface({ input: child.stdout })) {
+      const e = JSON.parse(line);
+      events.push(e);
+      if (e.event === "started") manifest = e.manifest;
+      if (e.stage === "starting" && e.arm === missing)
+        mkdirSync(join(manifest, "..", missing, "index.html"));
+    }
+    assert.equal((await closed)[0], 1);
+    assert.equal(events.at(-1).event,"error");
+    const partial = events.find(e => e.event === "partial");
+    assert.ok(partial);
+    try {
+      assert.deepEqual(Object.keys(partial.urls),[saved]);
+      assert.equal((await fetch(partial.urls[saved])).status,200);
+    } finally {
+      run(["stop",partial.id,"--json"]);
+    }
+    const original = read(manifest);
+    const html = read(partial.paths[saved]);
+    const retry = [...partial.retry.slice(1), "--json", "--no-viewer"];
+    assert.equal(run(["retry",partial.id,"--json"],1)[0].event,"error");
+    const promptFile = join(manifest,"..","prompt.txt");
+    writeFileSync(promptFile, "changed");
+    assert.equal(run(retry,1)[0].event,"error");
+    writeFileSync(promptFile,prompt);
+    writeFileSync(partial.paths[saved],html+" ");
+    assert.equal(run(retry,1)[0].event,"error");
+    writeFileSync(partial.paths[saved],html);
+    const retried = run(retry);
+    assert.deepEqual(retried.filter(e => e.stage==="starting").map(e => e.arm),[missing]);
+    const result = retried.at(-1);
+    assert.equal(result.event,"complete");
+    assert.notEqual(result.id,partial.id);
+    const record = json(result.paths.manifest);
+    assert.equal(record.retry_of,partial.id);
+    assert.equal(record.reused_arm,saved);
+    assert.deepEqual(record.attempts.find(a=>a.arm===saved),JSON.parse(original).attempts.find(a=>a.arm===saved));
+    assert.equal(read(manifest),original);
+    assert.equal(read(result.paths[saved]),html);
+    assert.equal(run(["verify",result.id,"--json"])[0].event,"verified");
+    assert.equal(run(["retry",result.id,"--offline","--json"],1)[0].event,"error");
+  });
+}

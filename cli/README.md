@@ -30,6 +30,19 @@ Substitute the printed 32-character ID. `verify` checks the saved prompt, settin
 
 Reopening a running viewer returns the same URLs. A stopped viewer gets a fresh port and token. If a failed pair saved one verified page, `view` labels it incomplete and only exposes that page. `verify` requires a complete pair. Use the viewer for untrusted generated HTML. Opening a raw file directly skips all viewer protections.
 
+### Recover one failed page
+
+When one page succeeds, Diffed prints its viewer link and a retry command before exiting with an error. No viewer starts on interruption or with `--no-viewer`. Run the suggested command once to spend only one additional generation.
+
+```sh
+diffed retry <run-id>             # original run used native Claude Code
+diffed retry <run-id> --offline   # original run used scripted replies
+```
+
+Retry validates the stored prompt, settings, Skill revision, successful session evidence and HTML hash. It creates a new ID with `retry_of` and `reused_arm` in the manifest. The original record is unchanged. Both a complete pair and a pair with no verified pages are ineligible. If a retry stops during preflight, use the original ID again.
+
+Rejected events have a sanitized label and a reason in the failed attempt. Exact repeats of validated user receipts with a matching UUID are ignored. A second tool call, changed receipt or unverified Skill expansion still fails. Raw agent messages are never saved.
+
 ### Requirements
 
 - Apple Silicon macOS with `/usr/bin/sandbox-exec`, the native signed Claude Code **2.1.358** binary at `~/.local/bin/claude`, and an existing native Claude Max sign-in for `CLAUDE_CONFIG_DIR=~/diffed-runs/config`. Diffed has no login flow. Keep usage credits disabled. It never changes account settings.
@@ -47,7 +60,7 @@ diffed stop <run-id> --json
 
 `--offline` runs the actual signed CLI against a loopback-only simulated model, with a throwaway fixture key and no Keychain access. It exercises native discovery, a real Skill tool invocation, response checks and the viewer. Both scripted replies use the same book club page regardless of the prompt. The manifest and viewer label them as fixtures. Remove `--offline` for a live run.
 
-`--json` writes one JSON object per line with `elapsed_ms`, no terminal escapes and no automatic browser launch. The first `started` event includes `mode`, `id` and `manifest`. Per-session `progress` events include `arm` (`control` or `treatment`) and `stage`. A successful `complete` event includes `paths.manifest`, `paths.control`, `paths.treatment` and, with a viewer, `urls.control`, `urls.treatment`, `urls.comparison` and a `stop` argument array. Only explicit `view` can return `partial`. A failure ends with `error` and a sanitized message, plus the run ID and record path once created. Normal exit is 0, failure is 1, interruption is 130.
+`--json` writes one JSON object per line with `elapsed_ms`, no terminal escapes and no automatic browser launch. The first `started` event includes `mode`, `id` and `manifest`. Per-session `progress` events include `arm` (`control` or `treatment`) and `stage`. A successful `complete` event includes `paths.manifest`, `paths.control`, `paths.treatment` and, with a viewer, `urls.control`, `urls.treatment`, `urls.comparison` and a `stop` argument array. If one page succeeds, `partial` includes only available paths and URLs plus a `retry` argument array. A retry emits `reused` for the preserved page. A failure ends with `error` and a sanitized message, plus the run ID and record path once created. Normal exit is 0, failure is 1, interruption is 130.
 
 ## What a verified pair means
 

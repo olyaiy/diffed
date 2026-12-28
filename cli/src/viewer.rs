@@ -247,6 +247,32 @@ pub fn finish(pair: &Pair, viewer: bool, open: bool, report: &Reporter) -> Resul
             pair.root.display()
         )
     };
+    if !complete {
+        let missing = if content.available(1) {
+            "treatment"
+        } else {
+            "control"
+        };
+        result["paths"].as_object_mut().unwrap().remove(missing);
+        let binary = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.into_os_string().into_string().ok())
+            .filter(|s| !s.chars().any(char::is_control))
+            .unwrap_or_else(|| "diffed".into());
+        let mut retry = vec![binary.as_str(), "retry", pair.id.as_str()];
+        if content.offline {
+            retry.push("--offline");
+        }
+        human.push_str(&format!(
+            "\nRetry only the missing page: {}",
+            format_args!(
+                "'{}' {}",
+                binary.replace('\'', "'\\''"),
+                retry[1..].join(" ")
+            )
+        ));
+        result["retry"] = json!(retry);
+    }
     if viewer {
         let state = start(pair)?;
         let mut urls = state.urls();

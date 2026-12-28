@@ -29,7 +29,10 @@ fn execute(args: &[String], report: &Reporter) -> Result<()> {
     }
     let options = cli::parse(args)?;
     let pair = match options.action {
-        Action::Run(prompt) => run::run(options.offline, &prompt, report)?,
+        Action::Run(prompt) => {
+            run::generate_pair(options.offline, &prompt, options.viewer, report)?
+        }
+        Action::Retry(id) => run::retry(&id, options.offline, options.viewer, report)?,
         Action::Check => return run::check(options.offline, report),
         Action::Help => return report.info(false),
         Action::Version => return report.info(true),

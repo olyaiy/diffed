@@ -11,6 +11,7 @@ const HELP: &str = r#"Diffed · Compare a design Skill in two fresh local Claude
 
   diffed --skill frontend-design --prompt "Build a signup page for a neighborhood book club"
   diffed check [--offline]
+  diffed retry <run-id> [--offline]  Regenerate only the missing page in a new run
   diffed verify <run-id>
   diffed view <run-id>
   diffed stop <run-id>
@@ -27,6 +28,7 @@ Check sends no generation prompt. Each viewer listens only on loopback."#;
 pub enum Action {
     Run(String),
     Check,
+    Retry(String),
     Verify(String),
     View(String),
     Stop(String),
@@ -49,7 +51,7 @@ pub fn parse(args: &[String]) -> Result<Options> {
     } else {
         None
     };
-    let id = if matches!(command, Some("view" | "stop" | "verify")) {
+    let id = if matches!(command, Some("view" | "stop" | "verify" | "retry")) {
         Some(
             iter.next()
                 .filter(|v| files::is_id(v))
@@ -93,8 +95,9 @@ pub fn parse(args: &[String]) -> Result<Options> {
             _ => return Err("Unknown or duplicate argument. See diffed --help"),
         }
     }
-    if command.is_some() && (name.is_some() || prompt.is_some() || no_viewer)
-        || (offline && id.is_some())
+    if command.is_some()
+        && (name.is_some() || prompt.is_some() || (no_viewer && command != Some("retry")))
+        || (offline && id.is_some() && command != Some("retry"))
         || (no_open && matches!(command, Some("check" | "stop" | "verify")))
     {
         return Err("Unexpected option for this command");
@@ -106,21 +109,11 @@ pub fn parse(args: &[String]) -> Result<Options> {
                 return Err("Use --skill frontend-design");
             }
             let p = prompt.ok_or("Use --prompt followed by the website prompt")?;
-            // A slash command, shell shortcut or file mention can change the CLI's input.
-            if p.trim().is_empty()
-                || p.len() > 8192
-                || p.trim_start().starts_with(['/', '!'])
-                || p.split_whitespace().any(|v| v.starts_with('@'))
-                || p.chars()
-                    .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
-            {
-                return Err(
-                    "Use a plain website prompt of at most 8192 bytes without CLI commands or file mentions",
-                );
-            }
+            validate_prompt(p)?;
             Action::Run(p.into())
         }
         Some("check") => Action::Check,
+        Some("retry") => Action::Retry(id.unwrap().into()),
         Some("verify") => Action::Verify(id.unwrap().into()),
         Some("view") => Action::View(id.unwrap().into()),
         Some("stop") => Action::Stop(id.unwrap().into()),
@@ -132,6 +125,23 @@ pub fn parse(args: &[String]) -> Result<Options> {
         open: !no_open && !json && io::stdout().is_terminal(),
         viewer: !no_viewer,
     })
+}
+
+pub fn validate_prompt(p: &str) -> Result<()> {
+    // A slash command, shell shortcut or file mention can change the CLI's input.
+    if p.starts_with("--")
+        || p.trim().is_empty()
+        || p.len() > 8192
+        || p.trim_start().starts_with(['/', '!'])
+        || p.split_whitespace().any(|v| v.starts_with('@'))
+        || p.chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+    {
+        return Err(
+            "Use a plain website prompt of at most 8192 bytes without CLI commands or file mentions",
+        );
+    }
+    Ok(())
 }
 
 pub struct Reporter {

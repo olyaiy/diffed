@@ -157,14 +157,23 @@ fn attempt(mut worker: Worker, arm: Arm, dir: &Path, prompt: &str, report: &Repo
     a
 }
 
-fn prepare(offline: bool, prompt: &str, report: &Reporter) -> Result<[Worker; 2]> {
+fn prepare(
+    offline: bool,
+    prompt: &str,
+    report: &Reporter,
+    skip: Option<Arm>,
+) -> Result<[Option<Worker>; 2]> {
     let snapshot = Snapshot::load()?;
     let bin = sandbox::installed()?;
     if !offline {
         claude::authenticate(&bin)?;
     }
     let [a, b] = parallel(|arm| {
+        if Some(arm) == skip {
+            return Ok(None);
+        }
         Worker::start(&bin, &snapshot, arm, offline, prompt, report)
+            .map(Some)
             .inspect_err(|e| report.failed(arm, e))
     });
     let mut workers = [a?, b?];
@@ -174,7 +183,7 @@ fn prepare(offline: bool, prompt: &str, report: &Reporter) -> Result<[Worker; 2]
             "Checking included usage and usage credits",
         )?;
         Session::included_usage(&bin)?;
-        for worker in &mut workers {
+        for worker in workers.iter_mut().flatten() {
             worker.session.confirm_plan()?;
         }
     }
@@ -182,7 +191,7 @@ fn prepare(offline: bool, prompt: &str, report: &Reporter) -> Result<[Worker; 2]
 }
 
 pub fn check(offline: bool, report: &Reporter) -> Result<()> {
-    let _workers = prepare(offline, "", report)?;
+    let _workers = prepare(offline, "", report, None)?;
     report.emit(json!({"event":"checked","mode":mode(offline),"claude_code":sandbox::VERSION,
         "model":claude::MODEL,"skill":skill::NAME,"included_usage_verified":!offline,"prompts_sent":0}),
         if offline {"Offline checks passed. No prompt sent."}else{"Max sign-in verified. Included usage available and usage credits off. No prompt sent."})
@@ -211,7 +220,53 @@ impl Pair {
     }
 }
 
-pub fn run(offline: bool, prompt: &str, report: &Reporter) -> Result<Pair> {
+struct Reuse {
+    parent: String,
+    arm: Arm,
+    page: String,
+    attempt: Value,
+}
+
+pub fn retry(id: &str, offline: bool, viewer: bool, report: &Reporter) -> Result<Pair> {
+    let pair = Pair::existing(id)?;
+    let (content, original) = record::Content::read(&pair)?;
+    if original["status"] == "complete" {
+        return Err("Both pages already succeeded");
+    }
+    if content.offline != offline {
+        return Err("Retry must use the original mode. Use --offline only for fixture runs");
+    }
+    let prompt = String::from_utf8(files::read(&pair.root.join("prompt.txt"), 8192)?)
+        .map_err(|_| "Invalid saved prompt")?;
+    if original["prompt_sha256"] != files::digest(&prompt) {
+        return Err("Saved prompt changed");
+    }
+    crate::cli::validate_prompt(&prompt)?;
+    let (i, arm) = if content.pages[0].is_empty() {
+        (1, Arm::Treatment)
+    } else {
+        (0, Arm::Control)
+    };
+    let reuse = Reuse {
+        parent: id.to_owned(),
+        arm,
+        page: content.pages[i].clone(),
+        attempt: original["attempts"][i].clone(),
+    };
+    run(offline, &prompt, Some(reuse), viewer, report)
+}
+
+pub fn generate_pair(offline: bool, prompt: &str, viewer: bool, report: &Reporter) -> Result<Pair> {
+    run(offline, prompt, None, viewer, report)
+}
+
+fn run(
+    offline: bool,
+    prompt: &str,
+    reuse: Option<Reuse>,
+    viewer: bool,
+    report: &Reporter,
+) -> Result<Pair> {
     let id = files::nonce()?;
     let root = files::run_dir(&id, true)?;
     let manifest = root.join("manifest.json");
@@ -221,6 +276,10 @@ pub fn run(offline: bool, prompt: &str, report: &Reporter) -> Result<Pair> {
         "started_unix_ms":now(),"status":"preflight","attempts":[],"prompt_sha256":files::digest(prompt),
         "skill":skill::provenance(),"intervention":"explicit-native-request","quality":"not-evaluated",
         "config":record::config(offline)});
+    if let Some(previous) = &reuse {
+        record["retry_of"] = json!(previous.parent);
+        record["reused_arm"] = json!(previous.arm);
+    }
     let save = |value: &Value| {
         files::replace(
             &manifest,
@@ -243,20 +302,48 @@ pub fn run(offline: bool, prompt: &str, report: &Reporter) -> Result<Pair> {
         for arm in [Arm::Control, Arm::Treatment] {
             files::mkdir(&root.join(arm.name()))?;
         }
-        let [control, treatment] = prepare(offline, prompt, report)?;
+        if let Some(previous) = &reuse {
+            files::write(
+                &root.join(previous.arm.name()).join("index.html"),
+                previous.page.as_bytes(),
+            )?;
+            report.emit(
+                json!({"event":"reused","arm":previous.arm,"from":previous.parent}),
+                &format!(
+                    "{} · Reused verified page from {}",
+                    previous.arm.label(),
+                    previous.parent
+                ),
+            )?;
+        }
+        let [control, treatment] = prepare(offline, prompt, report, reuse.as_ref().map(|r| r.arm))?;
         record["preflight"] = record::preflight(offline);
         record["status"] = json!("running");
         save(&record)?;
-        let [a, b] = thread::scope(|s| {
-            let a = s.spawn(|| attempt(control, Arm::Control, &root, prompt, report));
-            let b = attempt(treatment, Arm::Treatment, &root, prompt, report);
+        let execute = |worker: Option<Worker>, arm| match worker {
+            Some(worker) => {
+                let result = attempt(worker, arm, &root, prompt, report);
+                (json!(result), result.error)
+            }
+            None => (
+                reuse
+                    .as_ref()
+                    .expect("only a verified arm can skip generation")
+                    .attempt
+                    .clone(),
+                None,
+            ),
+        };
+        let [(a, err_a), (b, err_b)] = thread::scope(|s| {
+            let a = s.spawn(|| execute(control, Arm::Control));
+            let b = execute(treatment, Arm::Treatment);
             [a.join().expect("control worker"), b]
         });
         record["attempts"] = json!([a, b]);
-        if let Some(error) = a.error.or(b.error) {
+        if let Some(error) = err_a.or(err_b) {
             return Err(error);
         }
-        if a.evidence.session_id == b.evidence.session_id {
+        if a["evidence"]["session_id"] == b["evidence"]["session_id"] {
             return Err("Claude Code reused a session");
         }
         Ok(())
@@ -269,6 +356,22 @@ pub fn run(offline: bool, prompt: &str, report: &Reporter) -> Result<Pair> {
     record["error"] = json!(run_result.err());
     record["elapsed_ms"] = json!(start.elapsed().as_millis());
     save(&record)?;
+    let pair = Pair { id, root };
+    if run_result.is_err()
+        && record["attempts"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().filter(|a| a["website"] == "saved").count() == 1)
+    {
+        // Keep the original error and exit status even if the viewer is unavailable.
+        if let Err(error) = crate::viewer::finish(
+            &pair,
+            viewer && run_result != Err(process::CANCEL),
+            false,
+            report,
+        ) {
+            let _ = report.emit(json!({"event":"viewer_error","message":error}), error);
+        }
+    }
     run_result?;
-    Ok(Pair { id, root })
+    Ok(pair)
 }

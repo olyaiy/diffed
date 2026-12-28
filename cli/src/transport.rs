@@ -107,14 +107,22 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
             b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
         );
     };
-    let mut remote = origin
+    let remote = origin
         .to_socket_addrs()?
         .filter(|addr| !addr.ip().is_loopback() && !addr.ip().is_unspecified())
         .find_map(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(5)).ok())
         .ok_or(io::ErrorKind::NotConnected)?;
     client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")?;
+    relay(client, remote, Duration::from_secs(90))
+}
+
+fn relay(mut client: TcpStream, mut remote: TcpStream, idle: Duration) -> io::Result<()> {
+    // After the request the CLI can stay silent for the entire response.
+    // Only time out a stalled provider. Closing either socket wakes the
+    // other copy loop, and generation is still bounded by the worker deadline.
+    client.set_read_timeout(None)?;
+    remote.set_read_timeout(Some(idle))?;
     for s in [&client, &remote] {
-        s.set_read_timeout(Some(Duration::from_secs(90)))?;
         s.set_write_timeout(Some(Duration::from_secs(10)))?;
     }
     let (mut outbound, mut upstream) = (client.try_clone()?, remote.try_clone()?);
@@ -132,6 +140,35 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn sockets() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        (client, listener.accept().unwrap().0)
+    }
+
+    #[test]
+    fn streaming_response_survives_silent_request_side() {
+        let (mut cli, client) = sockets();
+        let (mut provider, remote) = sockets();
+        cli.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let proxy =
+            thread::spawn(move || relay(client, remote, Duration::from_millis(200)).unwrap());
+        cli.write_all(b"prompt").unwrap();
+        let mut request = [0; 6];
+        provider.read_exact(&mut request).unwrap();
+        assert_eq!(&request, b"prompt");
+        // Simulate an active response lasting more than two idle intervals.
+        for byte in 0..12 {
+            provider.write_all(&[byte]).unwrap();
+            let mut got = [0];
+            cli.read_exact(&mut got).unwrap();
+            assert_eq!(got, [byte]);
+            thread::sleep(Duration::from_millis(40));
+        }
+        drop(provider);
+        proxy.join().unwrap();
+    }
+
     #[test]
     fn allows_only_one_literal_service_authority() {
         assert!(destination("CONNECT api.anthropic.com:443 HTTP/1.1\r\n\r\n").is_some());
