@@ -1,6 +1,6 @@
 # Diffed
 
-A gallery of design skills for AI coding agents. Every skill is given the same prompts as a run with no skill, and the site shows the two pages side by side, so you can see what the skill changes.
+Compare two websites made from the same prompt with and without a design Skill. [Run the Rust CLI with npx](cli/README.md#run-with-npx) using your normal Claude Code login. The [local 0.2.0 build](cli/README.md#build-from-source) adds one-command comparisons for local and public GitHub Skills. It scans exactly the staged files using embedded Bouncer before either session starts. Published 0.1.0 supports the bundled Skill only. The website and catalog ingestion tools below keep their separate scanner and setup.
 
 Next.js 16, React 19 and Tailwind 4. Neon Postgres holds the data and Cloudflare R2 holds the designs. How it fits together: [docs/architecture.html](docs/architecture.html).
 

@@ -2,10 +2,13 @@ mod claude;
 mod cli;
 mod files;
 mod fixture;
+mod generation;
+mod github;
 mod process;
 mod record;
 mod run;
 mod sandbox;
+mod security;
 mod skill;
 mod trace;
 mod transport;
@@ -28,12 +31,36 @@ fn execute(args: &[String], report: &Reporter) -> Result<()> {
         return viewer::serve(&args[1]);
     }
     let options = cli::parse(args)?;
+    let resolve = || skill::Snapshot::resolve(&options.source, options.offline);
+    let pin = options.reviewed.as_deref();
     let pair = match options.action {
-        Action::Run(prompt) => {
-            run::generate_pair(options.offline, &prompt, options.viewer, report)?
+        Action::Inspect => {
+            let approved = security::approve(resolve(), pin, true, report)?;
+            if report.json {
+                report.emit(
+                    serde_json::json!({"event":"inspected","skill":approved.snapshot().metadata}),
+                    "",
+                )?;
+            }
+            return Ok(());
         }
-        Action::Retry(id) => run::retry(&id, options.offline, options.viewer, report)?,
-        Action::Check => return run::check(options.offline, report),
+        Action::Run(prompt) => run::generate_pair(
+            run::authorize(resolve, pin, report)?,
+            options.generation,
+            options.offline,
+            &prompt,
+            options.viewer,
+            report,
+        )?,
+        Action::Retry(id) => run::retry(&id, pin, options.offline, options.viewer, report)?,
+        Action::Check => {
+            return run::check(
+                run::authorize(resolve, pin, report)?,
+                options.generation,
+                options.offline,
+                report,
+            );
+        }
         Action::Help => return report.info(false),
         Action::Version => return report.info(true),
         Action::View(id) => run::Pair::existing(&id)?,
@@ -47,7 +74,12 @@ fn main() {
     process::interrupts();
     let args: Vec<_> = std::env::args().skip(1).collect();
     let report = Reporter::new(args.iter().any(|a| a == "--json"));
-    if let Err(error) = execute(&args, &report) {
+    // A panic hook runs even for caught scanner failures. Never expose its
+    // payload (which can contain input text) on the CLI or JSON stream.
+    std::panic::set_hook(Box::new(|_| {}));
+    let result = std::panic::catch_unwind(|| execute(&args, &report))
+        .unwrap_or(Err("Diffed stopped after an internal error"));
+    if let Err(error) = result {
         report.error(error);
         std::process::exit(if error == process::CANCEL { 130 } else { 1 });
     }

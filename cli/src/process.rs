@@ -1,4 +1,4 @@
-//! Bounded stdio for Claude Code. Raw messages and stderr never go to the terminal or disk.
+//! Bounded stdio for child processes. Raw messages and stderr stay private.
 use crate::Result;
 use serde_json::Value;
 use std::{
@@ -16,7 +16,7 @@ use std::{
 static CANCELLED: AtomicBool = AtomicBool::new(false);
 pub const CANCEL: &str = "Cancelled";
 pub const TIMEOUT: &str = "Claude Code timed out";
-const LINE_BYTES: u64 = 512 * 1024;
+const LINE_BYTES: u64 = 3 * 1024 * 1024;
 
 extern "C" fn cancel(_: libc::c_int) {
     CANCELLED.store(true, Ordering::Relaxed);
@@ -31,10 +31,13 @@ pub fn interrupts() {
     }
 }
 
-pub fn check(end: Instant) -> Result<()> {
+pub fn check(end: impl Into<Option<Instant>>) -> Result<()> {
     if CANCELLED.load(Ordering::Relaxed) {
         Err(CANCEL)
-    } else if Instant::now() >= end {
+    } else if end
+        .into()
+        .is_some_and(|deadline| Instant::now() >= deadline)
+    {
         Err(TIMEOUT)
     } else {
         Ok(())
@@ -51,11 +54,15 @@ pub fn failure(reason: &'static str, fallback: &'static str) -> &'static str {
 pub struct Process {
     child: Child,
     lines: Receiver<Result<Vec<u8>>>,
-    bytes: usize,
+    remaining: usize,
 }
 
 impl Process {
     pub fn spawn(cmd: &mut Command) -> Result<Self> {
+        Self::spawn_bounded(cmd, LINE_BYTES, 12 * 1024 * 1024)
+    }
+
+    fn spawn_bounded(cmd: &mut Command, line_bytes: u64, limit: usize) -> Result<Self> {
         let mut child = cmd
             .process_group(0)
             .stdin(Stdio::piped())
@@ -70,11 +77,11 @@ impl Process {
                 let mut buf = vec![];
                 match stdout
                     .by_ref()
-                    .take(LINE_BYTES + 1)
+                    .take(line_bytes + 1)
                     .read_until(b'\n', &mut buf)
                 {
                     Ok(0) => break,
-                    Ok(n) if n as u64 <= LINE_BYTES => {
+                    Ok(n) if n as u64 <= line_bytes => {
                         if tx.send(Ok(buf)).is_err() {
                             break;
                         }
@@ -89,7 +96,7 @@ impl Process {
         Ok(Self {
             child,
             lines,
-            bytes: 0,
+            remaining: limit,
         })
     }
 
@@ -107,15 +114,22 @@ impl Process {
     }
 
     pub fn line(&mut self, end: Instant) -> Result<Option<Vec<u8>>> {
+        self.line_until(end, &CANCELLED)
+    }
+
+    fn line_until(&mut self, end: Instant, stop: &AtomicBool) -> Result<Option<Vec<u8>>> {
         loop {
+            if stop.load(Ordering::Relaxed) {
+                return Err(CANCEL);
+            }
             check(end)?;
             match self.lines.recv_timeout(Duration::from_millis(80)) {
                 Ok(line) => {
                     let bytes = line?;
-                    self.bytes += bytes.len();
-                    if self.bytes > 4 * 1024 * 1024 {
-                        return Err("Claude Code transcript exceeded the size limit");
-                    }
+                    self.remaining = self
+                        .remaining
+                        .checked_sub(bytes.len())
+                        .ok_or("Claude Code transcript exceeded the size limit")?;
                     return Ok(Some(bytes));
                 }
                 Err(RecvTimeoutError::Timeout) => continue,
@@ -130,9 +144,19 @@ impl Process {
             .transpose()
     }
 
-    pub fn wait(&mut self, end: Instant) -> Result<()> {
+    pub fn wait(&mut self, end: Option<Instant>) -> Result<()> {
+        self.wait_until(end, &CANCELLED)
+    }
+
+    fn wait_until(&mut self, end: Option<Instant>, stop: &AtomicBool) -> Result<()> {
         self.close();
+        // A verifier often closes stdout just before exiting. Reap it promptly
+        // without spinning or blocking cancellation on a stalled child.
+        let mut interval = Duration::from_millis(1);
         loop {
+            if stop.load(Ordering::Relaxed) {
+                return Err(CANCEL);
+            }
             check(end)?;
             if let Some(status) = self
                 .child
@@ -145,19 +169,38 @@ impl Process {
                     Err("Sandboxed process exited unsuccessfully")
                 };
             }
-            thread::sleep(Duration::from_millis(20));
+            thread::sleep(interval);
+            interval = (interval * 2).min(Duration::from_millis(20));
         }
     }
 
     pub fn output(cmd: &mut Command) -> Result<Vec<u8>> {
+        Self::output_until(cmd, &CANCELLED)
+    }
+
+    pub fn output_until(cmd: &mut Command, stop: &AtomicBool) -> Result<Vec<u8>> {
+        if stop.load(Ordering::Relaxed) {
+            return Err(CANCEL);
+        }
         let end = Instant::now() + Duration::from_secs(12);
-        let mut process = Self::spawn(cmd)?;
-        process.close();
+        Self::spawn(cmd)?.collect_until(end, stop)
+    }
+
+    // A GitHub tree can be one long JSON line. Keep the separate, smaller
+    // Claude protocol line limit and enforce each download's total byte cap.
+    pub fn download(cmd: &mut Command, limit: usize) -> Result<Vec<u8>> {
+        check(None)?;
+        let end = Instant::now() + Duration::from_secs(15);
+        Self::spawn_bounded(cmd, limit as u64, limit)?.collect_until(end, &CANCELLED)
+    }
+
+    fn collect_until(mut self, end: Instant, stop: &AtomicBool) -> Result<Vec<u8>> {
+        self.close();
         let mut data = vec![];
-        while let Some(line) = process.line(end)? {
+        while let Some(line) = self.line_until(end, stop)? {
             data.extend(line);
         }
-        process.wait(end)?;
+        self.wait_until(Some(end), stop)?;
         Ok(data)
     }
 }
@@ -179,6 +222,53 @@ impl Drop for Process {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn denial_reaps_a_verifier_even_after_it_closes_stdout() {
+        let mut child =
+            Process::spawn(Command::new("/bin/sh").args(["-c", "exec 1>&-; exec /bin/sleep 5"]))
+                .unwrap();
+        let pid = child.child.id();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        assert!(child.line(deadline).unwrap().is_none());
+        let stop = AtomicBool::new(true);
+        assert_eq!(child.wait_until(Some(deadline), &stop), Err(CANCEL));
+        drop(child);
+        // SAFETY: signal zero only tests whether the PID exists.
+        assert_eq!(unsafe { libc::kill(pid as i32, 0) }, -1);
+    }
+
+    #[test]
+    fn download_preserves_bytes_and_bounds_total_and_single_line_sizes() {
+        let read = |s: &str| Process::download(Command::new("/bin/echo").args(["-n", s]), 6);
+        assert_eq!(read("ab\ncde").unwrap(), b"ab\ncde");
+        assert!(read("abc\ndef").is_err());
+        assert!(read("abcdefg").is_err());
+        // A valid recursive tree may exceed the Claude per-line limit.
+        let mut large = Command::new("/bin/dd");
+        large.args(["if=/dev/zero", "bs=1000000", "count=4"]);
+        assert_eq!(
+            Process::download(&mut large, 4_000_000).unwrap().len(),
+            4_000_000
+        );
+    }
+
+    #[test]
+    fn interrupted_download_reaps_the_child_while_waiting_for_bytes() {
+        let child = Process::spawn_bounded(Command::new("/bin/sleep").arg("5"), 128, 128).unwrap();
+        let pid = child.child.id();
+        let stop = AtomicBool::new(false);
+        let result = thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(10));
+                stop.store(true, Ordering::Relaxed);
+            });
+            child.collect_until(Instant::now() + Duration::from_secs(2), &stop)
+        });
+        assert_eq!(result, Err(CANCEL));
+        // SAFETY: signal zero only tests whether the PID exists.
+        assert_eq!(unsafe { libc::kill(pid as i32, 0) }, -1);
+    }
+
     #[test]
     fn unresponsive_child_is_reaped() {
         let mut p = Process::spawn(Command::new("/bin/sleep").arg("3")).unwrap();

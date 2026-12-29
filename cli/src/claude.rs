@@ -1,4 +1,5 @@
 //! Adapter for the installed CLI's stream-json control channel.
+use crate::generation::Generation;
 use crate::{
     Result, files,
     process::Process,
@@ -14,18 +15,18 @@ use std::{
 };
 
 pub const MODEL: &str = "claude-opus-4-6";
-pub const MAX_TURNS: u64 = 3;
-pub const OUTPUT_TOKENS: u64 = 12288;
-pub const SECONDS: u64 = 240;
-pub const SYSTEM: &str = "Design and build the website described by the user. Make all decisions yourself. Deliver one complete, responsive, self-contained HTML document. Put all CSS inline. The preview blocks JavaScript and form submissions. Keep all content visible and use native HTML and CSS for any interactive states. Do not request real personal information. Use system fonts and inline artwork. No external requests, imports, links to external sites, or remote assets. Do not write files. Your final response must contain only the HTML, starting with <!doctype html> and ending with </html>. No Markdown or commentary.";
-pub const INTERVENTION: &str = "Before designing, call the Skill tool exactly once with skill frontend-design and no arguments. Follow its guidance.";
+pub fn intervention(name: &str) -> String {
+    format!(
+        "Before designing, call the Skill tool exactly once with skill {name} and no arguments. Follow its guidance."
+    )
+}
 
 pub fn settings() -> Value {
     json!({"disableAllHooks":true,"disableSkillShellExecution":true,"disableClaudeAiConnectors":true,
         "disableWorkflows":true,"fastMode":false})
 }
 
-fn clean(cmd: &mut Command) {
+fn clean(cmd: &mut Command, generation: Generation) {
     for key in [
         "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
@@ -40,14 +41,18 @@ fn clean(cmd: &mut Command) {
     }
     cmd.env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
         .env("CLAUDE_CODE_MAX_RETRIES", "0")
-        .env("CLAUDE_CODE_MAX_OUTPUT_TOKENS", OUTPUT_TOKENS.to_string());
+        .env(
+            "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+            generation.max_output_tokens.to_string(),
+        );
 }
 
 pub fn authenticate(bin: &Path) -> Result<()> {
-    const LOGIN: &str = "Native Claude Max sign-in required in ~/diffed-runs/config";
+    const LOGIN: &str =
+        "Run claude auth login with Claude Max using the default profile, then retry diffed check";
     let w = Workspace::new(None)?;
     let mut cmd = w.command(bin, true, None)?;
-    clean(&mut cmd);
+    clean(&mut cmd, Generation::default());
     // This status command has no user prompt, cannot reach a network and loads no customization.
     cmd.env("CLAUDE_CODE_SAFE_MODE", "1")
         .args(["auth", "status", "--json"]);
@@ -69,16 +74,28 @@ pub struct Session {
     pub workspace: Workspace,
     _endpoint: Endpoint,
     pub treatment: bool,
+    pub generation: Generation,
+    pub name: String,
 }
 
 impl Session {
     pub fn prepare(
         bin: &Path,
-        skill: Option<&Snapshot>,
+        snapshot: &Snapshot,
+        generation: Generation,
+        treatment: bool,
         endpoint: Endpoint,
         fixture_key: Option<&str>,
     ) -> Result<Self> {
-        Self::launch(bin, skill, endpoint, fixture_key, false)
+        Self::launch(
+            bin,
+            treatment.then_some(snapshot),
+            endpoint,
+            fixture_key,
+            false,
+            &snapshot.name,
+            generation,
+        )
     }
 
     fn launch(
@@ -87,13 +104,15 @@ impl Session {
         endpoint: Endpoint,
         fixture_key: Option<&str>,
         meter: bool,
+        name: &str,
+        generation: Generation,
     ) -> Result<Self> {
         let treatment = skill.is_some();
         let native = fixture_key.is_none();
         let workspace = Workspace::new(skill)?;
         workspace.verify(native, endpoint.port)?;
         let mut cmd = workspace.command(bin, native, Some(endpoint.port))?;
-        clean(&mut cmd);
+        clean(&mut cmd, generation);
         if meter {
             // The CLI skips even an explicit get_usage with the umbrella switch on.
             // This separate, prompt-free process has no Skill and no user settings.
@@ -111,10 +130,11 @@ impl Session {
                     .env("ANTHROPIC_API_KEY", key);
             }
         }
+        let base = generation.system();
         let system = if treatment {
-            format!("{SYSTEM}\n{INTERVENTION}")
+            format!("{base}\n{}", intervention(name))
         } else {
-            SYSTEM.into()
+            base
         };
         cmd.args([
             "-p",
@@ -135,13 +155,13 @@ impl Session {
             "--prompt-suggestions",
             "false",
             "--model",
-            MODEL,
+            generation.model,
             "--effort",
-            "medium",
+            generation.effort,
             "--tools",
             "Skill",
             "--allowedTools",
-            "Skill(frontend-design)",
+            &format!("Skill({name})"),
             "--disallowedTools",
             "Skill(plugin-authoring)",
             "--permission-mode",
@@ -149,7 +169,7 @@ impl Session {
             "--permission-prompts",
             "none",
             "--max-turns",
-            &MAX_TURNS.to_string(),
+            &generation.max_turns.to_string(),
             "--system-prompt",
             &system,
             "--settings",
@@ -161,6 +181,8 @@ impl Session {
             workspace,
             _endpoint: endpoint,
             treatment,
+            generation,
+            name: name.into(),
         };
         session.initialize(native)?;
         Ok(session)
@@ -228,7 +250,7 @@ impl Session {
             "workflow-launch-exec",
         ];
         if self.treatment {
-            expected.push(skill::NAME);
+            expected.push(&self.name);
         }
         expected.sort_unstable();
         let mut actual = commands
@@ -296,7 +318,7 @@ impl Session {
             json!({"subtype":"get_context_usage","detail":"summary"}),
             end,
         )?;
-        if context["model"] != MODEL
+        if context["model"] != self.generation.model
             || context["memoryFiles"] != json!([])
             || context["mcpTools"] != json!([])
         {
@@ -306,7 +328,12 @@ impl Session {
         let list = skills["skillFrontmatter"]
             .as_array()
             .ok_or("Missing Skill provenance")?;
-        let path = self.workspace.work.join(skill::RELATIVE).join("SKILL.md");
+        let path = self
+            .workspace
+            .work
+            .join(".claude/skills")
+            .join(&self.name)
+            .join("SKILL.md");
         if list.len() != 1 + usize::from(self.treatment)
             || skills["totalSkills"] != list.len()
             || skills["includedSkills"] != list.len()
@@ -317,7 +344,7 @@ impl Session {
                 != 1
             || (self.treatment
                 && !list.iter().any(|s| {
-                    s["name"] == skill::NAME
+                    s["name"] == self.name
                         && s["source"] == "projectSettings"
                         && s["path"] == json!(path)
                 }))
@@ -352,7 +379,15 @@ impl Session {
         // Only retry this read-only query, in a new validated process. A positive
         // credit flag, non-Max plan or absent meter must stop the run immediately.
         for attempt in 0..2 {
-            let mut meter = Self::launch(bin, None, Endpoint::native()?, None, true)?;
+            let mut meter = Self::launch(
+                bin,
+                None,
+                Endpoint::native()?,
+                None,
+                true,
+                skill::NAME,
+                Generation::default(),
+            )?;
             // Allow asynchronous native account initialization to finish before
             // querying the plan. The CLI starts responding to control messages first.
             let end = Instant::now() + Duration::from_secs(3);
@@ -469,7 +504,7 @@ mod tests {
         let mut cmd = work
             .command(Path::new("/usr/bin/true"), true, Some(31731))
             .unwrap();
-        clean(&mut cmd);
+        clean(&mut cmd, Generation::default());
         let keys: Vec<_> = cmd.get_envs().map(|(k, _)| k.to_string_lossy()).collect();
         assert!(
             keys.iter()

@@ -9,6 +9,7 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::AtomicBool,
     time::Duration,
 };
 
@@ -16,20 +17,24 @@ pub const VERSION: &str = "2.1.358";
 const SIGNATURE: &str = r#"anchor apple generic and identifier "com.anthropic.claude-code" and certificate leaf[subject.OU] = "Q6L2SF6YDW""#;
 const SANDBOX: &str = "The macOS sandbox did not pass its isolation checks";
 
-pub fn installed() -> Result<PathBuf> {
+pub fn installed(stop: &AtomicBool) -> Result<PathBuf> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return Err("Generation requires Apple Silicon macOS with sandbox-exec");
     }
-    let binary = files::home()?
-        .join(".local/bin/claude")
-        .canonicalize()
-        .map_err(|_| "Install native Claude Code at ~/.local/bin/claude")?;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let binary = std::env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("claude"))
+        .chain([files::home()?.join(".local/bin/claude")])
+        .find(|file| file.is_file())
+        .and_then(|file| file.canonicalize().ok())
+        .ok_or("Install native Claude Code 2.1.358 on PATH or at ~/.local/bin/claude")?;
     let mut cmd = Command::new("/usr/bin/codesign");
     cmd.env_clear()
         .args(["--verify", "--strict"])
         .arg(format!("-R={SIGNATURE}"))
         .arg(&binary);
-    Process::output(&mut cmd).map_err(|e| {
+    Process::output_until(&mut cmd, stop).map_err(|e| {
         crate::process::failure(
             e,
             "Claude Code did not pass Anthropic signature verification",
@@ -85,7 +90,6 @@ impl Workspace {
                 .env("HOME", &home)
                 .env("USER", user)
                 .env("LOGNAME", user)
-                .env("CLAUDE_CONFIG_DIR", home.join("diffed-runs/config"))
                 .arg("-D")
                 .arg(format!(
                     "KEYCHAIN={}/Library/Keychains/login.keychain-db",
@@ -150,4 +154,30 @@ pub fn probe(sentinel: &Path, other: u16) -> Result<()> {
         return Err(SANDBOX);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_uses_standard_login_without_inheriting_config_or_secrets() {
+        let workspace = Workspace::new(None).unwrap();
+        let command = workspace
+            .command(Path::new("/usr/bin/true"), true, None)
+            .unwrap();
+        let env: std::collections::HashMap<_, _> = command
+            .get_envs()
+            .filter_map(|(k, v)| v.map(|v| (k.to_str().unwrap(), v)))
+            .collect();
+        assert_eq!(env["HOME"], files::home().unwrap().as_os_str());
+        for key in [
+            "CLAUDE_CONFIG_DIR",
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+        ] {
+            assert!(!env.contains_key(key));
+        }
+    }
 }

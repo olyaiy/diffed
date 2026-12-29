@@ -6,7 +6,7 @@ import { useState } from "react";
 
 const pages = [
   { group: "Getting started", title: "How Diffed works", href: "/docs" },
-  { group: "Getting started", title: "Try the prototype", href: "/docs/prototype" },
+  { group: "Getting started", title: "Run with npx", href: "/docs/prototype" },
   { group: "Guides", title: "Use your own agent", href: "/docs/agents" },
   { group: "Guides", title: "Run a comparison", href: "/docs/run" },
   { group: "Guides", title: "Read the results", href: "/docs/results" },
@@ -38,7 +38,7 @@ export function Guide({ children }: { children: React.ReactNode }) {
           </div>
         </nav>
         <article>
-          <div className="label">{current > 1 ? "CLI preview · Proposed workflow" : "Diffed docs"}</div>
+          <div className="label">Diffed docs</div>
           <h1>{pages[current]?.title}</h1>
           {children}
           {next && <Link className="docs-next" href={next.href}>Next · {next.title} →</Link>}

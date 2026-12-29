@@ -2,13 +2,35 @@
 
 [Open the CLI roadmap](roadmap.html)
 
-**27 December 2026 · Target public release December 31 · Apply January 2, 2027**
+**28 December 2026 · Target public release December 31 · Apply January 2, 2027**
 
 **Product decision** — A developer asks their coding agent to compare a design Skill on a new website. The **Diffed Harness Orchestrator** runs the same harness twice with fresh context, the same prompt, model, tools and limits. Only one session uses the Skill. Show progress, then open both websites side by side. A single manual CLI command invokes that same workflow. The homepage explains the tool and showcases a real example.
 
-**Current state** — The [Rust CLI](../cli/README.md) verified a fresh Opus 4.6 book club pair and recovered a partial coffee comparison. The coffee retry (`87505b625112245a04f6acae1e371720`) reused the original page byte for byte and generated only the Frontend Design page in a 113-second run. Only that session recorded Skill.request → Skill.success → Skill.expanded. Both pairs support visual review. Neither establishes a design-quality effect.
+## Five phases · 28 December
 
-**Next** — Test first use on a clean setup. Replace machine-specific config and Skill paths with a documented setup and actionable checks. The macOS arm64 binary currently expects Claude Code 2.1.358, a dedicated Max login and the pinned Frontend Design folder. Keep sandbox checks intact. Viewer supports visual review only. Local npm packaging tested, no public package or deployment.
+| Phase | Working now | Next proof |
+| --- | --- | --- |
+| 1. Harness Orchestrator | Local 0.2.0 runs paired Claude Code sessions, verifies Skill use, supports retries, settings and interactive previews. The Phase 1 baseline passed 20 Rust and 13 integration tests. | Clean reinstall passed on the development Mac. Track second-Mac compatibility separately. |
+| 2. Security | Local 0.2.0 embeds [Bouncer](PHASE-2.md). One scan covers the exact treatment files before account or session setup. Review needs explicit terminal approval. Block and incomplete checks stop. | The local archive passed offline rehearsal and native zero-prompt checks on one Mac. 13 of 16 sampled files passed inspection. Defer the three requiring scripts, hooks or tool permissions. |
+| 3. Evaluation | Records capture time, turns, tokens and estimated cost. Visual review works. | Repeat one prompt with and without a Skill. Report functional checks, blinded preferences, failures and resource use. |
+| 4. Discovery | Homepage, catalog, Skill pages, comparison views and admin tools exist. | Publish one comparison tied to immutable run IDs and the tested Skill revision. |
+| 5. Distribution and adoption | Public npm 0.1.0, agent JSON output and docs. | Release the verified 0.2.0 package and observe a developer completing their first comparison independently. |
+
+**Next work** — Phase 3 evaluation. Freeze one prompt, settings and checks before collecting repeated pairs. The [Phase 2 results](PHASE-2.md) cover startup, security policy and packaging. npm remains at 0.1.0.
+
+## Evidence
+
+**28 December · Embedded scans** — The [local build](../cli/README.md#build-from-source) scans the bundled Markdown and license, or just the supported custom `SKILL.md`. Pass and Info continue in one command. The optional file pin cannot grant approval. Retry rescans saved bytes, keeps the reused page’s original evidence and never fetches a moving branch. Older records remain readable as unscanned. The existing sandbox and separate catalog scanner are unchanged. Verification used scripted generations and zero-prompt checks only.
+
+**Earlier live comparisons** — The [Rust CLI](../cli/README.md) verified a fresh Opus 4.6 book club pair and recovered a partial coffee comparison. The coffee retry (`87505b625112245a04f6acae1e371720`) reused the original page byte for byte and generated only the Frontend Design page in a 113-second run. Only that session recorded Skill.request → Skill.success → Skill.expanded. Both pairs support visual review. Neither establishes a design-quality effect.
+
+**28 December · Installation and login** — The [diffed-evals@0.1.0](https://www.npmjs.com/package/diffed-evals) npm package bundles the pinned Skill and finds signed Claude Code on PATH. Verified an offline pair with an empty home and npm cache. The packaged native check verified the default Max login and included usage without sending a prompt. 19 Rust and 9 offline integration tests passed. A live npx comparison using the default profile completed in 37 seconds (Kiln, `345d824eec62867d3af82af675527225`).
+
+**28 December · Skill sources** — Local 0.2.0 accepts folders and public GitHub URLs. A live comparison loaded Frontend Design from a pinned GitHub revision in 35 seconds (Paper Tide, `d4064778d9a5602e3727eaeb6c1d6754`). Offline tests exercised a different local Skill, including recovery after the source was removed. Only standalone SKILL.md instructions are staged. This earlier build required a reviewed digest for custom inputs. The Phase 2 build makes the pin optional.
+
+**28 December · Interactive previews** — Local 0.2.0 enables inline JavaScript in separate sandboxed frames. Compared two live Opus print shops and verified that incrementing and decrementing quantities updates each total. Settings now include the model, effort, generation timeout, turns, response token limit and script mode. New sessions default to 50 turns with no overall generation timeout. Pass `--timeout` in seconds to set one. Sonnet tested with scripted replies only. Existing static runs retain their original policy.
+
+**Earlier clean reinstall** — Public 0.1.0 and packaged 0.2.0 passed offline checks outside the checkout. After reinstalling 0.2.0, live run `47ff711acc4eb048165eb971b593306c` completed in 30.7 seconds. Both pages recalculated totals and the viewer reopened. Offline recovery reused the successful page. This covers one Mac. The current adapter requires Claude Code 2.1.358 and a default Max login with usage credits disabled.
 
 ## Original Rust implementation plan · Dec 27
 
@@ -98,3 +120,5 @@ Update this file and [the roadmap](roadmap.html) after each milestone or scope d
 
 - **Dec 27** — Fixed a tunnel timeout that could interrupt active responses after 90 seconds. Added partial previews, sanitized failure diagnostics and single-page retries. Verified live recovery, 18 Rust tests and 8 offline end-to-end tests.
 - **Dec 27** — Verified first native Rust pair and local viewer. First-use setup is the next priority.
+
+- **Dec 28 · Phase 2 · 0.7 hours to local verification** — [Embedded scanner, policy matrix and measurements](PHASE-2.md). Passed 35 Rust and 18 CLI tests plus an offline archive rehearsal. Both offline medians fell by about 52 ms. The package grew by 810,359 bytes. Both builds stopped once on an unverifiable usage report. A fresh install later verified the plan with zero prompts. The 256 KiB limit, descriptive metadata support and formatted price handling raised successful inspections from 3 to 13 of 16 sampled Skills. Dopedesign and Unslop both completed native offline comparisons. Check a second Mac before distribution. Next, choose the Phase 3 prompt, settings and checks before a repeated evaluation.

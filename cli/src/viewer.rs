@@ -20,6 +20,16 @@ const IDLE: Duration = Duration::from_secs(60 * 60);
 const CSP: &str = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; connect-src 'none'";
 
 impl Content {
+    fn policy(&self) -> String {
+        if self.generation.javascript {
+            CSP.replace(
+                "script-src 'none'",
+                "script-src 'unsafe-inline'; worker-src 'none'",
+            )
+        } else {
+            CSP.to_owned()
+        }
+    }
     fn available(&self, which: usize) -> bool {
         if which == 0 {
             self.pages.iter().all(|s| !s.is_empty())
@@ -53,11 +63,8 @@ impl Content {
                 continue;
             }
             let page = escape(&self.pages[i - 1]);
-            let title = if i == 1 {
-                "Without Skill"
-            } else {
-                "With Frontend Design"
-            };
+            let with_skill = format!("With {}", self.snapshot.name);
+            let title = if i == 1 { "Without Skill" } else { &with_skill };
             let link = if which == 0 {
                 format!(
                     r#"<a href="{base}/{path}" target="_blank" rel="noopener noreferrer">Open page ↗</a>"#
@@ -65,7 +72,12 @@ impl Content {
             } else {
                 String::new()
             };
-            panes.push_str(&format!(r#"<section><h2>{title}{link}</h2><iframe title="{title}" sandbox="" credentialless referrerpolicy="no-referrer" srcdoc="{page}"></iframe></section>"#));
+            let sandbox = if self.generation.javascript {
+                "allow-scripts"
+            } else {
+                ""
+            };
+            panes.push_str(&format!(r#"<section><h2>{title}{link}</h2><iframe title="{title}" sandbox="{sandbox}" credentialless referrerpolicy="no-referrer" srcdoc="{page}"></iframe></section>"#));
         }
         if !self.available(0) {
             navigation = "Incomplete pair · One verified page".into();
@@ -86,9 +98,18 @@ impl Content {
                 if self.offline {
                     "Offline fixture · Simulated replies"
                 } else {
-                    "Claude Code · Opus 4.6"
+                    self.generation.model
                 },
             )
+            .replace(
+                "{{policy}}",
+                if self.generation.javascript {
+                    "Sandboxed · Inline JS on · Forms and external assets blocked"
+                } else {
+                    "Static · Scripts and form submissions blocked"
+                },
+            )
+            .replace("{{scan}}", &self.scans.describe())
             .replace("{{panes}}", &panes)
     }
 }
@@ -239,6 +260,7 @@ pub fn finish(pair: &Pair, viewer: bool, open: bool, report: &Reporter) -> Resul
     let complete = content.available(0);
     let mut result = json!({"event":if complete{"complete"}else{"partial"},"id":pair.id,"paths":pair.paths(),
         "mode":if content.offline{"offline-fixture"}else{"native"}});
+    content.scans.append(&mut result);
     let mut human = if complete {
         format!("Saved {}", pair.root.display())
     } else {
@@ -247,6 +269,7 @@ pub fn finish(pair: &Pair, viewer: bool, open: bool, report: &Reporter) -> Resul
             pair.root.display()
         )
     };
+    human.push_str(&format!("\n{}", content.scans.describe()));
     if !complete {
         let missing = if content.available(1) {
             "treatment"
@@ -343,7 +366,16 @@ fn route(request: &str, addr: &str, base: &str) -> Option<(usize, bool)> {
     host.then_some((index, head))
 }
 
-fn respond(mut s: TcpStream, addr: &str, base: &str, pages: &[String; 3]) -> io::Result<bool> {
+fn respond(
+    mut s: TcpStream,
+    addr: &str,
+    base: &str,
+    pages: &[String; 3],
+    policy: &str,
+) -> io::Result<bool> {
+    // macOS can inherit nonblocking mode from the listener. A large page
+    // must wait for socket buffer space instead of truncating on WouldBlock.
+    s.set_nonblocking(false)?;
     s.set_read_timeout(Some(Duration::from_millis(350)))?;
     s.set_write_timeout(Some(Duration::from_secs(1)))?;
     let req = transport::header(&mut s)?;
@@ -354,7 +386,7 @@ fn respond(mut s: TcpStream, addr: &str, base: &str, pages: &[String; 3]) -> io:
     let body = &pages[index];
     write!(
         s,
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Security-Policy: {CSP}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-DNS-Prefetch-Control: off\r\nCross-Origin-Opener-Policy: same-origin\r\nCross-Origin-Resource-Policy: same-origin\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Security-Policy: {policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-DNS-Prefetch-Control: off\r\nCross-Origin-Opener-Policy: same-origin\r\nCross-Origin-Resource-Policy: same-origin\r\nPermissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()\r\n\r\n",
         body.len()
     )?;
     if !head {
@@ -377,6 +409,7 @@ pub fn serve(id: &str) -> Result<()> {
     };
     let base = format!("/{}", state.token);
     let marker = root.join(state.marker());
+    let policy = content.policy();
     let pages = std::array::from_fn(|index| content.render(&base, index));
     let ready = root.join("viewer.json");
     files::replace(
@@ -389,7 +422,7 @@ pub fn serve(id: &str) -> Result<()> {
     while process::check(end).is_ok() && root.is_dir() && !marker.exists() {
         match listener.accept() {
             Ok((s, _)) => {
-                if respond(s, &address.to_string(), &base, &pages).unwrap_or(false) {
+                if respond(s, &address.to_string(), &base, &pages, &policy).unwrap_or(false) {
                     end = Instant::now() + IDLE
                 }
             }
@@ -449,6 +482,9 @@ mod tests {
     fn html_is_inert_even_when_it_contains_an_iframe_end_or_placeholder() {
         let malicious = r#""></iframe><script>alert(1)</script>{{base}}&quot;"#;
         let content = Content {
+            scans: Default::default(),
+            generation: crate::generation::Generation::legacy(),
+            snapshot: crate::skill::Snapshot::load().unwrap(),
             pages: [malicious.into(), "<b>safe</b>".into()],
             offline: true,
         };

@@ -21,7 +21,7 @@ export default function Docs() {
       <p>The matchbook plays on the word “match.” The stack of receipts shows what the card helps you manage. Which one makes the product easier to understand?</p>
       <p>One pair shows two possibilities. Claude can make a different page each time, so we need repeated trials to tell whether a Skill helps consistently.</p>
       <h2>Where to start</h2>
-      <p>Preview how to <Link href="/docs/agents">ask your agent</Link> or <Link href="/docs/run">run one command yourself</Link>. The <Link href="/docs/prototype">offline prototype</Link> is available today.</p>
+      <p>Learn how to <Link href="/docs/agents">ask your agent</Link> or <Link href="/docs/run">run one command yourself</Link>. <Link href="/docs/prototype">Run Diffed with npx</Link>.</p>
     </>
   );
 }

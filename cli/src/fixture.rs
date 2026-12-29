@@ -1,9 +1,8 @@
 //! A loopback-only simulated Messages endpoint for a credential-free, real CLI dry run.
 //! No forwarding code and no access to a Claude account.
 use crate::{
-    Result,
-    claude::{self, MODEL},
-    files, skill,
+    Result, claude, files,
+    generation::Generation,
     transport::{self, Endpoint},
 };
 use serde_json::{Value, json};
@@ -27,7 +26,13 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    pub fn start(prompt: &str, treatment: bool) -> Result<Self> {
+    pub fn start(
+        prompt: &str,
+        treatment: bool,
+        name: &str,
+        generation: Generation,
+    ) -> Result<Self> {
+        let name = name.to_owned();
         let key = format!("diffed-fixture-{}", files::nonce()?);
         let secret = key.clone();
         let prompt = prompt.to_owned();
@@ -38,10 +43,10 @@ impl Fixture {
             let req = read_request(&mut socket, &secret);
             let n = record.requests + 1;
             if let Ok(body) = req
-                && verify(&body, &prompt, treatment, n)
+                && verify(&body, &prompt, treatment, n, &name, generation)
             {
                 record.requests = n;
-                let answer = reply(treatment && n == 1, n == 2);
+                let answer = reply(treatment && n == 1, n == 2, &name, generation);
                 let headers = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
                     answer.len()
@@ -93,7 +98,7 @@ fn read_request(stream: &mut TcpStream, key: &str) -> Result<Value> {
             }
         }
     }
-    if !valid || !(1..=256_000).contains(&length) {
+    if !valid || !(1..=1024 * 1024).contains(&length) {
         return Err(BAD);
     }
     let mut body = vec![0; length];
@@ -109,7 +114,14 @@ fn contains_block(content: &Value, expected: &str) -> bool {
         })
 }
 
-fn verify(body: &Value, prompt: &str, treatment: bool, n: usize) -> bool {
+fn verify(
+    body: &Value,
+    prompt: &str,
+    treatment: bool,
+    n: usize,
+    name: &str,
+    generation: Generation,
+) -> bool {
     let Some(messages) = body["messages"].as_array() else {
         return false;
     };
@@ -119,31 +131,31 @@ fn verify(body: &Value, prompt: &str, treatment: bool, n: usize) -> bool {
         .map(|m| m["content"].to_string())
         .collect::<String>();
     let system = body["system"].to_string();
-    let expanded = text.contains("Approach this as the design lead at a design studio");
+    let expanded = text.contains("Base directory for this skill: ");
     let tools = &body["tools"];
-    body["model"] == MODEL
+    body["model"] == generation.model
         && body["stream"] == true
         && n <= 1 + usize::from(treatment)
         && messages.len() == if n == 1 { 1 } else { 3 }
         && body["max_tokens"]
             .as_u64()
-            .is_some_and(|x| x > 0 && x <= claude::OUTPUT_TOKENS)
-        && !system.contains("Approach this as the design lead at a design studio")
+            .is_some_and(|x| x > 0 && x == generation.max_output_tokens)
+        && !system.contains("Base directory for this skill: ")
         && tools
             .as_array()
             .is_some_and(|a| a.len() == 1 && a[0]["name"] == "Skill" && a[0]["type"].is_null())
         && body["messages"][0]["role"] == "user"
         && contains_block(&body["messages"][0]["content"], prompt)
-        && system.contains(claude::SYSTEM)
-        && system.contains(claude::INTERVENTION) == treatment
+        && system.contains(&generation.system())
+        && system.contains(&claude::intervention(name)) == treatment
         && expanded == (treatment && n == 2)
 }
 
-fn reply(invoke: bool, progress: bool) -> String {
+fn reply(invoke: bool, progress: bool, name: &str, generation: Generation) -> String {
     let (block, delta, reason) = if invoke {
         (
             json!({"type":"tool_use","name":"Skill","id":"toolu_fixture","input":{}}),
-            json!({"type":"input_json_delta","partial_json":json!({"skill":skill::NAME}).to_string()}),
+            json!({"type":"input_json_delta","partial_json":json!({"skill":name}).to_string()}),
             "tool_use",
         )
     } else {
@@ -155,7 +167,7 @@ fn reply(invoke: bool, progress: bool) -> String {
     };
     let mut events = vec![
         json!({"type":"message_start","message":{"id":if invoke {"msg_call"}else{"msg_page"},"role":"assistant","type":"message",
-            "model":MODEL,"content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":1,
+            "model":generation.model,"content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":1,
             "cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}),
         json!({"type":"content_block_start","index":0,"content_block":block}),
         json!({"type":"content_block_delta","index":0,"delta":delta}),

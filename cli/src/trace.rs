@@ -1,9 +1,5 @@
 //! Validate the session, prompt echo, actual model and native invocation as separate facts.
-use crate::{
-    Result,
-    claude::{self, MODEL},
-    files, sandbox, skill,
-};
+use crate::{Result, claude, files, generation::Generation, sandbox, skill};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -30,8 +26,8 @@ impl Arm {
             "With Skill"
         }
     }
-    pub fn intervention(self) -> Option<&'static str> {
-        (self == Self::Treatment).then_some(claude::INTERVENTION)
+    pub fn intervention(self, name: &str) -> Option<String> {
+        (self == Self::Treatment).then(|| claude::intervention(name))
     }
 }
 
@@ -40,7 +36,7 @@ pub struct Evidence {
     pub session_id: Option<String>,
     pub prompt_sha256: Option<String>,
     pub actual_model: Option<&'static str>,
-    pub discovered_skills: Vec<&'static str>,
+    pub discovered_skills: Vec<String>,
     pub invocation_id_sha256: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rejected_event: Option<String>,
@@ -56,6 +52,9 @@ pub struct Trace<'a> {
     arm: Arm,
     offline: bool,
     work: &'a Path,
+    name: &'a str,
+    snapshot: &'a skill::Snapshot,
+    generation: Generation,
     tool_id: Option<String>,
     launched: bool,
     expanded: bool,
@@ -74,6 +73,8 @@ impl<'a> Trace<'a> {
         arm: Arm,
         offline: bool,
         work: &'a Path,
+        snapshot: &'a skill::Snapshot,
+        generation: Generation,
     ) -> Self {
         Self {
             evidence,
@@ -81,6 +82,9 @@ impl<'a> Trace<'a> {
             arm,
             offline,
             work,
+            name: &snapshot.name,
+            snapshot,
+            generation,
             tool_id: None,
             launched: false,
             expanded: false,
@@ -217,8 +221,8 @@ impl<'a> Trace<'a> {
     }
 
     fn init(&mut self, e: &Value) -> Result<()> {
-        let skills = if self.arm == Arm::Treatment {
-            vec![skill::NAME, "plugin-authoring"]
+        let mut skills = if self.arm == Arm::Treatment {
+            vec![self.name, "plugin-authoring"]
         } else {
             vec!["plugin-authoring"]
         };
@@ -229,10 +233,11 @@ impl<'a> Trace<'a> {
             .map(|i| i.as_str().unwrap_or(""))
             .collect::<Vec<_>>();
         actual.sort_unstable();
+        skills.sort_unstable();
         if actual != skills {
             return Err("Skill discovery changed before generation");
         }
-        if e["model"] != MODEL {
+        if e["model"] != self.generation.model {
             return Err(BAD_MODEL);
         }
         if e["claude_code_version"] != sandbox::VERSION
@@ -269,18 +274,18 @@ impl<'a> Trace<'a> {
         } else if !matches!(e["apiKeySource"].as_str(), Some("none" | "oauth")) {
             return Err("Unexpected authentication during generation");
         }
-        self.evidence.discovered_skills = skills;
+        self.evidence.discovered_skills = skills.into_iter().map(str::to_owned).collect();
         Ok(())
     }
 
     fn assistant(&mut self, m: &Value) -> Result<Option<&'static str>> {
-        if m["model"] != MODEL {
+        if m["model"] != self.generation.model {
             return Err(BAD_MODEL);
         }
         if m["role"] != "assistant" || self.evidence.prompt_sha256.is_none() {
             return Err(INCOMPLETE);
         }
-        self.evidence.actual_model = Some(MODEL);
+        self.evidence.actual_model = Some(self.generation.model);
         let mut progress = None;
         for block in m["content"].as_array().ok_or(INCOMPLETE)? {
             match block["type"].as_str() {
@@ -295,10 +300,10 @@ impl<'a> Trace<'a> {
                     if self.tool_id.is_some() {
                         return Err("Claude requested a second Skill call. Only one is allowed");
                     }
-                    if input != &json!({"skill":skill::NAME})
-                        && input != &json!({"skill":skill::NAME,"args":""})
+                    if input != &json!({"skill":self.name})
+                        && input != &json!({"skill":self.name,"args":""})
                     {
-                        return Err("Expected Frontend Design without arguments");
+                        return Err("Expected the selected Skill without arguments");
                     }
                     let id = block["id"]
                         .as_str()
@@ -374,14 +379,14 @@ impl<'a> Trace<'a> {
                 return Err("Skill response did not match the requested call");
             }
             if block["is_error"] == true || e["tool_use_result"]["success"] == false {
-                return Err("Claude Code reported that Frontend Design failed to launch");
+                return Err("Claude Code reported that the selected Skill failed to launch");
             }
         }
         if !self.launched
             && block["type"] == "tool_result"
             && block["tool_use_id"].as_str() == self.tool_id.as_deref()
             && (block["is_error"].is_null() || block["is_error"] == false)
-            && e["tool_use_result"]["commandName"] == skill::NAME
+            && e["tool_use_result"]["commandName"] == self.name
             && e["tool_use_result"]["success"] == true
         {
             self.launched = true;
@@ -391,14 +396,8 @@ impl<'a> Trace<'a> {
         }
         if self.launched && !self.expanded && e["isSynthetic"] == true && block["type"] == "text" {
             // Verify the native expansion, never supply it to the model ourselves.
-            let dir = self.work.join(skill::RELATIVE);
-            let file = files::read(&dir.join("SKILL.md"), 16_384)?;
-            let body = std::str::from_utf8(&file)
-                .ok()
-                .and_then(|s| s.split_once("\n---\n"))
-                .ok_or("Missing Skill snapshot body")?
-                .1
-                .trim();
+            let dir = self.work.join(".claude/skills").join(self.name);
+            let body = self.snapshot.body()?;
             let text = block["text"]
                 .as_str()
                 .ok_or("Missing Skill expansion text")?;
@@ -425,23 +424,23 @@ impl<'a> Trace<'a> {
             || e["permission_denials"] != json!([])
             || !e["num_turns"]
                 .as_u64()
-                .is_some_and(|v| (1..=claude::MAX_TURNS).contains(&v))
+                .is_some_and(|v| (1..=self.generation.max_turns).contains(&v))
             || e["stop_reason"] != "end_turn"
         {
             return Err("Claude Code did not finish within the allowed turns or permissions");
         }
         let models = e["modelUsage"].as_object().ok_or(BAD_MODEL)?;
-        let usage = models.get(MODEL).ok_or(BAD_MODEL)?;
+        let usage = models.get(self.generation.model).ok_or(BAD_MODEL)?;
         if models.len() != 1
-            || usage["canonicalModel"] != MODEL
+            || usage["canonicalModel"] != self.generation.model
             || usage["provider"] != "firstParty"
             || usage["webSearchRequests"] != 0
-            || self.evidence.actual_model != Some(MODEL)
+            || self.evidence.actual_model != Some(self.generation.model)
         {
             return Err(BAD_MODEL);
         }
         if self.arm == Arm::Treatment && !self.expanded {
-            return Err("Frontend Design was not successfully invoked");
+            return Err("The selected Skill was not successfully invoked");
         }
         let text = e["result"].as_str().ok_or(INCOMPLETE)?.trim();
         if text.is_empty() || self.assistant.trim() != text {
@@ -474,6 +473,7 @@ pub fn valid_uuid(id: &str) -> bool {
         })
 }
 
+pub const PAGE_BYTES: usize = 1024 * 1024;
 pub fn website(text: &str) -> Result<&str> {
     let text = text.trim();
     let page = text
@@ -481,7 +481,7 @@ pub fn website(text: &str) -> Result<&str> {
         .and_then(|s| s.strip_suffix("```"))
         .unwrap_or(text)
         .trim();
-    if page.len() <= 256_000
+    if page.len() <= PAGE_BYTES
         && page
             .get(..15)
             .is_some_and(|s| s.eq_ignore_ascii_case("<!doctype html>"))
@@ -499,6 +499,7 @@ pub fn website(text: &str) -> Result<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::claude::MODEL;
     const SESSION: &str = "753c8ca4-2af9-4f93-9ffd-2387ec2ea894";
     const PROMPT: &str = "A \"quoted\"\nprompt";
     const HTML: &str = "<!doctype html><html>Even a broken design is a result</html>";
@@ -516,19 +517,16 @@ mod tests {
         ];
         if treatment {
             let path = work.join(skill::RELATIVE);
-            std::fs::create_dir_all(&path).unwrap();
-            files::write(
-                &path.join("SKILL.md"),
-                b"---\nname: frontend-design\n---\nBody",
-            )
-            .unwrap();
+            let snapshot = skill::Snapshot::load().unwrap();
+            snapshot.install(work).unwrap();
+            let body = snapshot.body().unwrap();
             e.extend([
                 json!({"type":"assistant","message":{"role":"assistant","model":MODEL,"content":[
                     {"type":"tool_use","name":"Skill","id":"invocation","input":{"skill":"frontend-design"}}]}}),
                 json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"invocation"}]},
                     "tool_use_result":{"commandName":"frontend-design","success":true}}),
                 json!({"type":"user","isSynthetic":true,"message":{"role":"user","content":[
-                    {"type":"text","text":format!("Base directory for this skill: {}\n\nBody",path.display())}]}}),
+                    {"type":"text","text":format!("Base directory for this skill: {}\n\n{body}",path.display())}]}}),
             ]);
         }
         e.extend([
@@ -545,7 +543,16 @@ mod tests {
 
     fn replay(arm: Arm, work: &Path, events: &[Value]) -> Result<Evidence> {
         let mut evidence = Evidence::default();
-        let mut trace = Trace::new(&mut evidence, PROMPT, arm, false, work);
+        let snapshot = skill::Snapshot::load().unwrap();
+        let mut trace = Trace::new(
+            &mut evidence,
+            PROMPT,
+            arm,
+            false,
+            work,
+            &snapshot,
+            Generation::legacy(),
+        );
         for event in events {
             trace.accept(event)?;
         }
@@ -604,6 +611,27 @@ mod tests {
             *bad[i].pointer_mut(path).unwrap() = value;
             assert!(replay(t, work, &bad).is_err(), "modified {i} {path}");
         }
+    }
+
+    #[test]
+    fn a_changed_staged_file_cannot_redefine_the_expected_expansion() {
+        let root = files::Scratch::new().unwrap();
+        let arm = Arm::Treatment;
+        let mut stream = events(arm, &root.0);
+        let dir = root.0.join(skill::RELATIVE);
+        std::fs::write(
+            dir.join("SKILL.md"),
+            "---\nname: frontend-design\n---\nChanged",
+        )
+        .unwrap();
+        stream[4]["message"]["content"][0]["text"] = json!(format!(
+            "Base directory for this skill: {}\n\nChanged",
+            dir.display()
+        ));
+        assert_eq!(
+            replay(arm, &root.0, &stream).err(),
+            Some("The native Skill expansion did not match the snapshot")
+        );
     }
 
     #[test]
@@ -673,7 +701,16 @@ mod tests {
             (4, "user.synthetic", "synthetic message"),
         ] {
             let mut evidence = Evidence::default();
-            let mut trace = Trace::new(&mut evidence, PROMPT, arm, false, work);
+            let snapshot = skill::Snapshot::load().unwrap();
+            let mut trace = Trace::new(
+                &mut evidence,
+                PROMPT,
+                arm,
+                false,
+                work,
+                &snapshot,
+                Generation::legacy(),
+            );
             for item in &stream[..5] {
                 trace.accept(item).unwrap();
             }
